@@ -61,7 +61,10 @@ test('família do cadastro ao orçamento', async ({ browser }) => {
   await foto(pa, 'inicio-com-orcamento');
 
   // ---- Convida o Beto como adulto ---------------------------------------
-  await tocar(pa, /^Família/);
+  // "Família" também é o filtro Eu / Família do Início: toca na aba da barra de baixo
+  const abaFamilia = pa.getByRole('tab', { name: /^Família/ });
+  if ((await abaFamilia.count()) > 0) await abaFamilia.first().click();
+  else await pa.getByRole('button', { name: /^Família/ }).last().click();
   await tocar(pa, 'Mudar o nome da família');
   await preencher(pa, 'Nome da família', 'Casa E2E');
   await tocar(pa, /^Salvar nome$/);
