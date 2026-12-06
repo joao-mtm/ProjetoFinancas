@@ -36,13 +36,13 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
         const PaginaFamilia(),
         const PaginaAjustes(),
       ]),
-      floatingActionButton: podeLancar && _aba < 3
-          ? FloatingActionButton.large(
+      floatingActionButton: podeLancar && _aba < 2
+          ? FloatingActionButton(
               tooltip: 'Lançar gasto',
               backgroundColor: c.caneta,
               foregroundColor: Theme.of(context).colorScheme.onPrimary,
               onPressed: () => abrirNovoLancamento(context),
-              child: const Icon(Icons.add, size: 36),
+              child: const Icon(Icons.add, size: 30),
             )
           : null,
       bottomNavigationBar: NavigationBar(
@@ -50,7 +50,7 @@ class _PaginaPrincipalState extends State<PaginaPrincipal> {
         onDestinationSelected: _irPara,
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Início'),
-          NavigationDestination(icon: Icon(Icons.list_alt_outlined), selectedIcon: Icon(Icons.list_alt), label: 'Lançamentos'),
+          NavigationDestination(icon: Icon(Icons.list_alt_outlined), selectedIcon: Icon(Icons.list_alt), label: 'Extrato'),
           NavigationDestination(icon: Icon(Icons.pie_chart_outline), selectedIcon: Icon(Icons.pie_chart), label: 'Orçamento'),
           NavigationDestination(icon: Icon(Icons.group_outlined), selectedIcon: Icon(Icons.group), label: 'Família'),
           NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Ajustes'),

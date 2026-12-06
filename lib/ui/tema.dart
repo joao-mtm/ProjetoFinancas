@@ -105,6 +105,7 @@ ThemeData criarTema(Brightness brilho) {
       foregroundColor: c.tinta,
       elevation: 0,
       scrolledUnderElevation: 0,
+      titleSpacing: 20,
       titleTextStyle: Texto.titulo.copyWith(color: c.tinta, fontSize: 20),
     ),
     inputDecorationTheme: InputDecorationTheme(
@@ -128,8 +129,10 @@ ThemeData criarTema(Brightness brilho) {
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: c.papel,
       indicatorColor: c.marcaTexto.withValues(alpha: .55),
-      labelTextStyle: WidgetStatePropertyAll(Texto.detalhe.copyWith(fontSize: 13, color: c.tinta)),
+      labelTextStyle: WidgetStatePropertyAll(Texto.detalhe.copyWith(fontSize: 12, color: c.tinta)),
       height: 68,
+      elevation: 0,
+      surfaceTintColor: Colors.transparent,
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,

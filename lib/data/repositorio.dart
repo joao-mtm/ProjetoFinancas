@@ -92,6 +92,9 @@ class Repositorio {
   Future<Familia> familia(String id) => _chamar(() async =>
       Familia.fromJson(await _db.from('familia').select().eq('id', id).single()));
 
+  Future<void> renomearFamilia(String id, String nome) =>
+      _chamar(() => _db.from('familia').update({'nome': nome.trim()}).eq('id', id));
+
   Future<String> criarFamilia(String nome, String apelido) => _chamar(() async =>
       await _db.rpc('criar_familia', params: {'p_nome': nome, 'p_apelido': apelido}) as String);
 
@@ -103,7 +106,7 @@ class Repositorio {
           params: {'p_familia': familiaId, 'p_papel': papel.name, 'p_apelido': apelido}) as String);
 
   Future<List<Membro>> membros(String familiaId) => _chamar(() async {
-        final r = await _db.from('membro').select().eq('familia_id', familiaId).order('criado_em');
+        final r = await _db.from('membro').select().eq('familia_id', familiaId).order('criado_em', ascending: true);
         return r.map(Membro.fromJson).toList();
       });
 
@@ -121,7 +124,7 @@ class Repositorio {
             .eq('familia_id', familiaId)
             .isFilter('aceito_em', null)
             .gt('expira_em', DateTime.now().toUtc().toIso8601String())
-            .order('expira_em');
+            .order('expira_em', ascending: true);
         return List<Map<String, dynamic>>.from(r);
       });
 
@@ -130,7 +133,7 @@ class Repositorio {
   // ---- Contas e categorias ------------------------------------------------
 
   Future<List<Conta>> contas(String familiaId) => _chamar(() async {
-        final r = await _db.from('conta').select().eq('familia_id', familiaId).order('criado_em');
+        final r = await _db.from('conta').select().eq('familia_id', familiaId).order('criado_em', ascending: true);
         return r.map(Conta.fromJson).toList();
       });
 
@@ -168,7 +171,7 @@ class Repositorio {
             .select()
             .eq('familia_id', familiaId)
             .eq('arquivada', false)
-            .order('ordem');
+            .order('ordem', ascending: true);
         return r.map(Categoria.fromJson).toList();
       });
 

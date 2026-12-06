@@ -1,4 +1,4 @@
-# Finanças da família
+# Finex
 
 App para a família controlar os gastos do mês: cada um lança o que gastou em dois toques (valor e categoria), e o Início mostra quanto ainda dá para gastar no orçamento.
 
@@ -62,8 +62,9 @@ A cada push nas branches `main` e `mvp`, o workflow `.github/workflows/ci.yml`:
 
 1. testa as regras de acesso do banco com PGlite (`supabase/tests`);
 2. roda `flutter analyze` e `flutter test`;
-3. gera a versão web e publica no GitHub Pages;
-4. gera o APK do Android e deixa para baixar na página da execução, em **Artifacts**.
+3. roda o teste e2e: sobe um Supabase local descartável, compila o site e usa o Playwright num celular simulado (cadastro, família, lançamento em dois toques, orçamento, convite e lançamento sem internet);
+4. gera a versão web e publica no GitHub Pages;
+5. gera o APK do Android e deixa para baixar na página da execução, em **Artifacts**.
 
 Para o site e o APK falarem com o seu banco, configure no repositório:
 
@@ -80,6 +81,8 @@ Regras do banco, rodando direto no computador com Node 22:
 ```powershell
 cd supabase; npm ci; npm test
 ```
+
+O teste e2e fica em `e2e/`. As capturas de cada tela ficam no artefato **e2e-capturas-e-relatorio** da execução.
 
 Testes do app (`test/`), que rodam no GitHub Actions:
 

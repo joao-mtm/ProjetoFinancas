@@ -78,16 +78,7 @@ class PaginaInicio extends StatelessWidget {
                       aoDefinir: verOrcamento,
                     ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-              child: Text(
-                [
-                  'Saldo nas contas: ${formatarReais(estado.saldoNaVisao)}',
-                  if (estado.receitaNaVisao > 0) 'entrou ${formatarReais(estado.receitaNaVisao)}',
-                ].join(' · '),
-                style: Texto.detalhe.copyWith(color: c.lapis, fontSize: 15),
-              ),
-            ),
+            _LinhaSaldo(saldo: estado.saldoNaVisao, entrou: estado.receitaNaVisao),
 
             _AvisosDaFila(),
 
@@ -175,7 +166,7 @@ class _HeroiGasto extends StatelessWidget {
       FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
-        child: Text(formatarReais(gasto), style: Texto.valor.copyWith(fontSize: 48, color: c.tinta)),
+        child: Text(formatarReais(-gasto), style: Texto.valor.copyWith(fontSize: 48, color: c.tinta)),
       ),
       if (podeDefinir && !eu) ...[
         const SizedBox(height: 8),
@@ -186,6 +177,44 @@ class _HeroiGasto extends StatelessWidget {
         ),
       ],
     ]);
+  }
+}
+
+/// Saldo das contas logo abaixo do número principal: vermelho se negativo, verde se positivo.
+class _LinhaSaldo extends StatelessWidget {
+  const _LinhaSaldo({required this.saldo, required this.entrou});
+
+  final int saldo;
+  final int entrou;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Cores.de(context);
+    final cor = saldo < 0 ? c.vermelho : (saldo > 0 ? c.receita : c.lapis);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: cor, width: 3)),
+          color: cor.withValues(alpha: .06),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Saldo nas contas', style: Texto.detalhe.copyWith(color: c.lapis)),
+              Text(
+                saldo < 0 ? 'negativo' : (saldo > 0 ? 'positivo' : 'zerado'),
+                style: Texto.detalheForte.copyWith(color: cor),
+              ),
+              if (entrou > 0)
+                Text('entrou ${formatarReais(entrou)} no mês', style: Texto.detalhe.copyWith(color: c.lapis)),
+            ]),
+          ),
+          Text(formatarReais(saldo), style: Texto.titulo.copyWith(color: cor)),
+        ]),
+      ),
+    );
   }
 }
 

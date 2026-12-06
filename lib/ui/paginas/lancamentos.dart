@@ -24,7 +24,7 @@ class PaginaLancamentos extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Lançamentos'),
+        title: const Text('Extrato'),
         actions: [SeletorMes(mes: estado.mes, onMudar: estado.mudarMes)],
       ),
       body: RefreshIndicator(

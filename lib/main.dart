@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -18,8 +19,12 @@ import 'ui/tema.dart';
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const _supabaseChave = String.fromEnvironment('SUPABASE_ANON_KEY');
 
+// Liga a árvore de acessibilidade na web para o teste e2e enxergar as telas
+const _e2e = bool.fromEnvironment('E2E');
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (_e2e) SemanticsBinding.instance.ensureSemantics();
   if (_supabaseUrl.isEmpty || _supabaseChave.isEmpty) {
     runApp(const _SemConfiguracao());
     return;
@@ -73,7 +78,7 @@ class _AppFinancasState extends State<AppFinancas> with WidgetsBindingObserver {
     return Escopo(
       estado: widget.estado,
       child: MaterialApp(
-        title: 'Finanças da família',
+        title: 'Finex',
         debugShowCheckedModeBanner: false,
         theme: criarTema(Brightness.light),
         darkTheme: criarTema(Brightness.dark),

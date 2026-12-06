@@ -62,7 +62,7 @@ class _PaginaEntrarState extends State<PaginaEntrar> {
               padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
               shrinkWrap: true,
               children: [
-                Text('Finanças da família', style: Texto.valor.copyWith(color: c.tinta, fontSize: 34)),
+                Text('Finex', style: Texto.valor.copyWith(color: c.caneta, fontSize: 48, letterSpacing: -1.5)),
                 const SizedBox(height: 10),
                 Text(
                   _criando

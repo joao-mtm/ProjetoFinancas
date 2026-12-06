@@ -58,10 +58,58 @@ jobs:
         with:
           path: build/web
 
+  e2e:
+    name: Teste e2e (Supabase local + celular)
+    needs: [banco, app]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Subir um Supabase descartável com as tabelas do app
+        run: |
+          supabase init --force
+          supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,storage-api,supavisor,postgres-meta
+          eval "$(supabase status -o env)"
+          printf '{"SUPABASE_URL":"%s","SUPABASE_ANON_KEY":"%s","E2E":"true"}' "$API_URL" "$ANON_KEY" > env.json
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.2
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build web --release --dart-define-from-file=env.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Instalar o Playwright
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Rodar o teste e2e
+        working-directory: e2e
+        run: |
+          mkdir -p capturas
+          (cd ../build/web && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-capturas-e-relatorio
+          path: |
+            e2e/capturas
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14
+
   site:
     name: Publicar no GitHub Pages
     if: github.event_name == 'push'
-    needs: [banco, app]
+    needs: [banco, app, e2e]
     runs-on: ubuntu-latest
     permissions:
       pages: write

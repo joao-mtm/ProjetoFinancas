@@ -43,7 +43,7 @@ class _PaginaBloqueioState extends State<PaginaBloqueio> {
             const Spacer(),
             Icon(Icons.lock_outline, size: 40, color: c.caneta),
             const SizedBox(height: 16),
-            Text('Finanças da família', style: Texto.titulo.copyWith(color: c.tinta)),
+            Text('Finex', style: Texto.titulo.copyWith(color: c.tinta)),
             const SizedBox(height: 8),
             Text('Use a digital ou o bloqueio de tela do celular para abrir.',
                 style: Texto.corpo.copyWith(color: c.lapis)),

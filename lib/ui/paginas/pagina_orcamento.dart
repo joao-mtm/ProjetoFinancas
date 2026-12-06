@@ -129,7 +129,9 @@ class _LinhaCategoria extends StatelessWidget {
     final gasto = linha?.gasto ?? 0;
     final limite = linha?.limite;
     final estourou = estadoDoLimite(gasto, limite) == EstadoLimite.estourado;
-    return InkWell(
+    return Semantics(
+      button: onTap != null,
+      child: InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
@@ -155,6 +157,7 @@ class _LinhaCategoria extends StatelessWidget {
           ),
         ]),
       ),
+    ),
     );
   }
 }

@@ -16,10 +16,12 @@ const _chaveUltimaConta = 'ultima_conta';
 Future<void> abrirNovoLancamento(BuildContext context) async {
   final prefs = await SharedPreferences.getInstance();
   if (!context.mounted) return;
-  await Navigator.of(context).push(MaterialPageRoute<void>(
-    fullscreenDialog: true,
-    builder: (_) => PaginaNovoLancamento(ultimaConta: prefs.getString(_chaveUltimaConta)),
-  ));
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => PaginaNovoLancamento(ultimaConta: prefs.getString(_chaveUltimaConta)),
+    ),
+  );
 }
 
 /// Lançar em dois toques: o valor no teclado, depois a categoria.
@@ -51,12 +53,12 @@ class _PaginaNovoLancamentoState extends State<PaginaNovoLancamento> {
   }
 
   void _tecla(String t) => setState(() {
-        if (t == '⌫') {
-          _teclado.apagar();
-        } else {
-          _teclado.digitar(t);
-        }
-      });
+    if (t == '⌫') {
+      _teclado.apagar();
+    } else {
+      _teclado.digitar(t);
+    }
+  });
 
   Future<void> _salvar(Categoria cat) async {
     if (_teclado.vazio) {
@@ -86,11 +88,15 @@ class _PaginaNovoLancamentoState extends State<PaginaNovoLancamento> {
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);
-    messenger.showSnackBar(SnackBar(
-      content: Text(enviado
-          ? '${cat.nome}: ${formatarReais(t.valor)} lançado.'
-          : 'Salvo no celular. Envia sozinho quando a internet voltar.'),
-    ));
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          enviado
+              ? '${cat.nome}: ${formatarReais(t.valor)} lançado.'
+              : 'Salvo no celular. Envia sozinho quando a internet voltar.',
+        ),
+      ),
+    );
   }
 
   Future<void> _maisOpcoes() async {
@@ -98,10 +104,8 @@ class _PaginaNovoLancamentoState extends State<PaginaNovoLancamento> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _FolhaOpcoes(
-        inicial: _Opcoes(_conta, _paraQuem, _data, _descricao, _daFamilia),
-        estado: Escopo.ler(context),
-      ),
+      builder: (_) =>
+          _FolhaOpcoes(inicial: _Opcoes(_conta, _paraQuem, _data, _descricao, _daFamilia), estado: Escopo.ler(context)),
     );
     if (r == null) return;
     setState(() {
@@ -140,61 +144,74 @@ class _PaginaNovoLancamentoState extends State<PaginaNovoLancamento> {
         centerTitle: true,
       ),
       body: SafeArea(
-        child: Column(children: [
-          // O valor, escrito à caneta
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-            child: Semantics(
-              liveRegion: true,
-              label: 'Valor ${formatarReais(_teclado.centavos)}',
-              child: FittedBox(
-                child: Text(
-                  formatarReais(_teclado.centavos),
-                  style: Texto.valor.copyWith(
-                    fontSize: 52,
-                    color: _teclado.vazio ? c.linha : (_tipo == TipoTransacao.receita ? c.receita : c.caneta),
+        child: Column(
+          children: [
+            // O valor, escrito à caneta
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+              child: Semantics(
+                liveRegion: true,
+                label: 'Valor ${formatarReais(_teclado.centavos)}',
+                child: FittedBox(
+                  child: Text(
+                    formatarReais(_teclado.centavos),
+                    style: Texto.valor.copyWith(
+                      fontSize: 52,
+                      color: _teclado.vazio ? c.linha : (_tipo == TipoTransacao.receita ? c.receita : c.caneta),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          TextButton.icon(
-            onPressed: _maisOpcoes,
-            icon: const Icon(Icons.tune, size: 18),
-            label: Text(resumo, maxLines: 1, overflow: TextOverflow.ellipsis, style: Texto.detalheForte),
-          ),
-          const Divider(),
-          // Categorias: tocar já salva
-          Expanded(
-            child: GridView.builder(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 96,
-                mainAxisExtent: 84,
-                crossAxisSpacing: 4,
-                mainAxisSpacing: 4,
-              ),
-              itemCount: categorias.length,
-              itemBuilder: (_, i) {
-                final k = categorias[i];
-                return InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: _salvando ? null : () => _salvar(k),
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    SeloCategoria(categoria: k, tamanho: 42),
-                    const SizedBox(height: 6),
-                    Text(k.nome,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Texto.detalhe.copyWith(color: c.tinta, fontSize: 13)),
-                  ]),
-                );
-              },
+            TextButton.icon(
+              onPressed: _maisOpcoes,
+              icon: const Icon(Icons.tune, size: 18),
+              label: Text(resumo, maxLines: 1, overflow: TextOverflow.ellipsis, style: Texto.detalheForte),
             ),
-          ),
-          const Divider(),
-          _Teclado(aoTocar: _tecla, aoLimpar: () => setState(_teclado.limpar)),
-        ]),
+            const Divider(),
+            // Categorias: tocar já salva
+            Expanded(
+              child: GridView.builder(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 96,
+                  mainAxisExtent: 96,
+                  crossAxisSpacing: 4,
+                  mainAxisSpacing: 4,
+                ),
+                itemCount: categorias.length,
+                itemBuilder: (_, i) {
+                  final k = categorias[i];
+                  return Semantics(
+                    button: true,
+                    label: k.nome,
+                    excludeSemantics: true,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: _salvando ? null : () => _salvar(k),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          SeloCategoria(categoria: k, tamanho: 42),
+                          const SizedBox(height: 6),
+                          Text(
+                            k.nome,
+                            maxLines: 2,
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
+                            style: Texto.detalhe.copyWith(color: c.tinta, fontSize: 12, height: 1.15),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const Divider(),
+            _Teclado(aoTocar: _tecla, aoLimpar: () => setState(_teclado.limpar)),
+          ],
+        ),
       ),
     );
   }
@@ -217,33 +234,37 @@ class _Teclado extends StatelessWidget {
     ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-      child: Column(children: [
-        for (final l in linhas)
-          Row(children: [
-            for (final t in l)
-              Expanded(
-                child: SizedBox(
-                  height: 54,
-                  child: t == '⌫'
-                      ? GestureDetector(
-                          onLongPress: aoLimpar,
-                          child: TextButton(
-                            onPressed: () => aoTocar(t),
-                            child: Icon(Icons.backspace_outlined, color: c.tinta, semanticLabel: 'Apagar'),
-                          ),
-                        )
-                      : TextButton(
-                          onPressed: () {
-                            for (final d in t.split('')) {
-                              aoTocar(d);
-                            }
-                          },
-                          child: Text(t, style: Texto.titulo.copyWith(color: c.tinta)),
-                        ),
-                ),
-              ),
-          ]),
-      ]),
+      child: Column(
+        children: [
+          for (final l in linhas)
+            Row(
+              children: [
+                for (final t in l)
+                  Expanded(
+                    child: SizedBox(
+                      height: 54,
+                      child: t == '⌫'
+                          ? GestureDetector(
+                              onLongPress: aoLimpar,
+                              child: TextButton(
+                                onPressed: () => aoTocar(t),
+                                child: Icon(Icons.backspace_outlined, color: c.tinta, semanticLabel: 'Apagar'),
+                              ),
+                            )
+                          : TextButton(
+                              onPressed: () {
+                                for (final d in t.split('')) {
+                                  aoTocar(d);
+                                }
+                              },
+                              child: Text(t, style: Texto.titulo.copyWith(color: c.tinta)),
+                            ),
+                    ),
+                  ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }
@@ -289,66 +310,70 @@ class _FolhaOpcoesState extends State<_FolhaOpcoes> {
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
       child: SingleChildScrollView(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-          Text('Mais opções', style: Texto.titulo.copyWith(color: c.tinta)),
-          const SizedBox(height: 16),
-          DropdownButtonFormField<String>(
-            initialValue: _conta.id,
-            decoration: const InputDecoration(labelText: 'Conta'),
-            items: [for (final k in contas) DropdownMenuItem(value: k.id, child: Text(k.nome))],
-            onChanged: (id) => setState(() {
-              _conta = contas.firstWhere((k) => k.id == id);
-              _paraQuem = paraQuemPadrao(_conta);
-            }),
-          ),
-          const SizedBox(height: 14),
-          DropdownButtonFormField<String?>(
-            initialValue: _paraQuem,
-            decoration: const InputDecoration(labelText: 'Para quem foi'),
-            items: [
-              const DropdownMenuItem(value: null, child: Text('Casa (todos)')),
-              for (final m in membros) DropdownMenuItem(value: m.id, child: Text(m.apelido)),
-            ],
-            onChanged: eu.papel == Papel.dependente ? null : (v) => setState(() => _paraQuem = v),
-          ),
-          const SizedBox(height: 14),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), alignment: Alignment.centerLeft),
-            icon: const Icon(Icons.event_outlined),
-            label: Text('Data: ${rotuloDia(_data)}'),
-            onPressed: () async {
-              final d = await showDatePicker(
-                context: context,
-                initialDate: _data,
-                firstDate: DateTime(2020),
-                lastDate: DateTime.now().add(const Duration(days: 366)),
-              );
-              if (d != null) setState(() => _data = d);
-            },
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _descricao,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Descrição (opcional)', hintText: 'Feira do sábado'),
-          ),
-          if (!_conta.daFamilia && eu.papel != Papel.dependente)
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _daFamilia,
-              onChanged: (v) => setState(() => _daFamilia = v),
-              title: const Text('Gasto da casa'),
-              subtitle: const Text('Paguei com a minha conta, mas entra no orçamento da família'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Mais opções', style: Texto.titulo.copyWith(color: c.tinta)),
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              initialValue: _conta.id,
+              decoration: const InputDecoration(labelText: 'Conta'),
+              items: [for (final k in contas) DropdownMenuItem(value: k.id, child: Text(k.nome))],
+              onChanged: (id) => setState(() {
+                _conta = contas.firstWhere((k) => k.id == id);
+                _paraQuem = paraQuemPadrao(_conta);
+              }),
             ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: () => Navigator.pop(
-              context,
-              _Opcoes(_conta, _paraQuem, _data, _descricao.text, _conta.daFamilia ? false : _daFamilia),
+            const SizedBox(height: 14),
+            DropdownButtonFormField<String?>(
+              initialValue: _paraQuem,
+              decoration: const InputDecoration(labelText: 'Para quem foi'),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Casa (todos)')),
+                for (final m in membros) DropdownMenuItem(value: m.id, child: Text(m.apelido)),
+              ],
+              onChanged: eu.papel == Papel.dependente ? null : (v) => setState(() => _paraQuem = v),
             ),
-            child: const Text('Usar estas opções'),
-          ),
-        ]),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), alignment: Alignment.centerLeft),
+              icon: const Icon(Icons.event_outlined),
+              label: Text('Data: ${rotuloDia(_data)}'),
+              onPressed: () async {
+                final d = await showDatePicker(
+                  context: context,
+                  initialDate: _data,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime.now().add(const Duration(days: 366)),
+                );
+                if (d != null) setState(() => _data = d);
+              },
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _descricao,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Descrição (opcional)', hintText: 'Feira do sábado'),
+            ),
+            if (!_conta.daFamilia && eu.papel != Papel.dependente)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _daFamilia,
+                onChanged: (v) => setState(() => _daFamilia = v),
+                title: const Text('Gasto da casa'),
+                subtitle: const Text('Paguei com a minha conta, mas entra no orçamento da família'),
+              ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => Navigator.pop(
+                context,
+                _Opcoes(_conta, _paraQuem, _data, _descricao.text, _conta.daFamilia ? false : _daFamilia),
+              ),
+              child: const Text('Usar estas opções'),
+            ),
+          ],
+        ),
       ),
     );
   }

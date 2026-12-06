@@ -62,6 +62,31 @@ class _PaginaFamiliaState extends State<PaginaFamilia> {
     }
   }
 
+  Future<void> _renomear() async {
+    final estado = Escopo.ler(context);
+    final nome = TextEditingController(text: estado.familia?.nome ?? '');
+    final novo = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Nome da família'),
+        content: TextField(
+          controller: nome,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(labelText: 'Nome da família'),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Voltar')),
+          TextButton(onPressed: () => Navigator.pop(ctx, nome.text), child: const Text('Salvar nome')),
+        ],
+      ),
+    );
+    nome.dispose();
+    if (novo == null || novo.trim().isEmpty || novo.trim() == estado.familia?.nome) return;
+    await _acao(() => estado.repo.renomearFamilia(estado.eu!.familiaId, novo), 'Nome da família salvo.');
+  }
+
   void _abrirMembro(Membro m) {
     final estado = Escopo.ler(context);
     final eu = estado.eu!;
@@ -141,7 +166,13 @@ class _PaginaFamiliaState extends State<PaginaFamilia> {
     final estado = Escopo.de(context);
     final eu = estado.eu!;
     return Scaffold(
-      appBar: AppBar(title: Text(estado.familia?.nome ?? 'Família')),
+      appBar: AppBar(
+        title: Text(estado.familia?.nome ?? 'Família'),
+        actions: [
+          if (eu.admin)
+            IconButton(tooltip: 'Mudar o nome da família', icon: const Icon(Icons.edit_outlined), onPressed: _renomear),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: () async {
           await estado.recarregar();
