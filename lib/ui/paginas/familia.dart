@@ -304,7 +304,12 @@ class _DialogoCodigo extends StatelessWidget {
     return AlertDialog(
       title: Text('Código para $apelido'),
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SelectableText(codigo, style: Texto.valor.copyWith(color: c.caneta, letterSpacing: 8)),
+        // No web o SelectableText não entra na acessibilidade: o rótulo deixa o código legível
+        Semantics(
+          label: codigo,
+          excludeSemantics: true,
+          child: SelectableText(codigo, style: Texto.valor.copyWith(color: c.caneta, letterSpacing: 8)),
+        ),
         const SizedBox(height: 12),
         Text('Vale por 7 dias e só uma vez. $apelido cria a conta no app e escolhe “Tenho um código de convite”.',
             style: Texto.corpo.copyWith(color: c.lapis)),
