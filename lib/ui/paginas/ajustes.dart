@@ -9,6 +9,8 @@ import '../../servicos/aparelho.dart';
 import '../componentes.dart';
 import '../escopo.dart';
 import '../tema.dart';
+import 'categorias.dart';
+import 'gastos_fixos.dart';
 
 /// Contas, lembrete, biometria e sair.
 class PaginaAjustes extends StatefulWidget {
@@ -104,6 +106,27 @@ class _PaginaAjustesState extends State<PaginaAjustes> {
             trailing: Text(formatarReais(estado.saldoDe(k)), style: Texto.corpoForte.copyWith(color: c.tinta)),
             onTap: _podeMexer(k, eu) ? () => _abrirConta(context, estado, k) : null,
           ),
+        const TituloSecao('Organizar'),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+          leading: Icon(Icons.event_repeat_outlined, color: c.caneta),
+          title: const Text('Gastos fixos'),
+          subtitle: Text(
+            estado.recorrentes.isEmpty
+                ? 'Aluguel, internet, assinaturas'
+                : '${estado.recorrentes.where((r) => r.ativo).length} ativos',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => abrirGastosFixos(context),
+        ),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+          leading: Icon(Icons.category_outlined, color: c.caneta),
+          title: const Text('Categorias'),
+          subtitle: Text(eu.admin ? 'Criar, mudar nome, ícone e cor' : 'Ver as categorias da família'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => abrirCategorias(context),
+        ),
         if (ehAndroid) ...[
           const TituloSecao('Neste celular'),
           SwitchListTile(

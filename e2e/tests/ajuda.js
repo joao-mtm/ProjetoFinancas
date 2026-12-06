@@ -36,16 +36,32 @@ export async function verTexto(page, alvo, timeout = 20_000) {
 }
 
 /** Toca num botão, aba ou item pelo nome visível. */
-export async function tocar(page, nome) {
+export async function tocar(page, nome, timeout = 20_000) {
   const re = nome instanceof RegExp ? nome : new RegExp(`^\\s*${nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
-  for (const role of ['button', 'tab', 'link', 'menuitem', 'radio', 'checkbox', 'switch']) {
-    const alvo = page.getByRole(role, { name: re });
-    if ((await alvo.count()) > 0) {
-      await alvo.first().click();
+  const fim = Date.now() + timeout;
+  // A tela pode ainda estar montando: tenta de novo até achar
+  while (Date.now() < fim) {
+    for (const role of ['button', 'tab', 'link', 'menuitem', 'radio', 'checkbox', 'switch']) {
+      const alvo = page.getByRole(role, { name: re });
+      if ((await alvo.count()) > 0) {
+        await alvo.first().click();
+        return;
+      }
+    }
+    const texto = page.getByText(re);
+    if ((await texto.count()) > 0) {
+      await texto.first().click();
       return;
     }
+    // Ícones com dica (tooltip) aparecem pelo rótulo
+    const rotulo = page.getByLabel(re);
+    if ((await rotulo.count()) > 0) {
+      await rotulo.first().click();
+      return;
+    }
+    await page.waitForTimeout(300);
   }
-  await page.getByText(re).first().click();
+  throw new Error(`não achei nada para tocar com o nome ${re}`);
 }
 
 /** Preenche um campo de texto pelo rótulo. */

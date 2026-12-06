@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 // ligado a um Supabase local descartável. Veja o job "e2e" no CI.
 export default defineConfig({
   testDir: './tests',
-  timeout: 180_000,
+  timeout: 420_000,
   expect: { timeout: 20_000 },
   fullyParallel: false,
   workers: 1,

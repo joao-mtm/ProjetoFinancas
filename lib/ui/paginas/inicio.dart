@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/dinheiro.dart';
 import '../../core/filtro.dart';
+import '../../core/mes.dart';
 import '../../core/orcamento.dart';
 import '../../data/modelos.dart';
 import '../componentes.dart';
@@ -79,8 +81,11 @@ class PaginaInicio extends StatelessWidget {
                     ),
             ),
             _LinhaSaldo(saldo: estado.saldoNaVisao, entrou: estado.receitaNaVisao),
+            if (estado.comprometido > 0 && estado.mes.compareTo(Mes.atual()) == 0)
+              _LinhaComprometido(total: estado.comprometido, proximoMes: estado.comprometidoProximoMes),
 
             _AvisosDaFila(),
+            if (estado.recorrentesParaLancar.isNotEmpty) _GastosFixosDoMes(),
 
             if (perto.isNotEmpty && (estado.visao == Visao.familia || dependente)) ...[
               TituloSecao('Perto do limite', acao: TextButton(onPressed: verOrcamento, child: const Text('Orçamento'))),
@@ -296,6 +301,166 @@ class _AvisosDaFila extends StatelessWidget {
             ),
           ),
       ]),
+    );
+  }
+}
+
+/// Parcelas do cartão que ainda vão cair nos próximos meses.
+class _LinhaComprometido extends StatelessWidget {
+  const _LinhaComprometido({required this.total, required this.proximoMes});
+
+  final int total;
+  final int proximoMes;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Cores.de(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+      child: Row(children: [
+        Icon(Icons.credit_card_outlined, size: 18, color: c.lapis),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            proximoMes > 0
+                ? 'Já comprometido nos próximos meses: ${formatarReais(total)} (mês que vem ${formatarReais(proximoMes)})'
+                : 'Já comprometido nos próximos meses: ${formatarReais(total)}',
+            style: Texto.detalhe.copyWith(color: c.lapis),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Gastos fixos que ainda não entraram neste mês: lança todos com um toque.
+class _GastosFixosDoMes extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final c = Cores.de(context);
+    final estado = Escopo.de(context);
+    final lista = estado.recorrentesParaLancar;
+    final total = lista.fold(0, (s, r) => s + (r.tipo == TipoTransacao.receita ? 0 : r.valor));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
+      child: ListTile(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: c.linha)),
+        leading: Icon(Icons.event_repeat_outlined, color: c.caneta),
+        title: Text(
+          lista.length == 1 ? '1 gasto fixo para lançar' : '${lista.length} gastos fixos para lançar',
+          style: Texto.corpo.copyWith(color: c.tinta),
+        ),
+        subtitle: Text(
+          total > 0 ? '${formatarReais(total)} em ${estado.mes.rotulo()}' : estado.mes.rotulo(),
+          style: Texto.detalhe.copyWith(color: c.lapis),
+        ),
+        trailing: TextButton(
+          onPressed: () => showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            showDragHandle: true,
+            builder: (_) => _FolhaGastosFixos(lista: lista),
+          ),
+          child: const Text('Lançar'),
+        ),
+      ),
+    );
+  }
+}
+
+class _FolhaGastosFixos extends StatefulWidget {
+  const _FolhaGastosFixos({required this.lista});
+
+  final List<Recorrente> lista;
+
+  @override
+  State<_FolhaGastosFixos> createState() => _FolhaGastosFixosState();
+}
+
+class _FolhaGastosFixosState extends State<_FolhaGastosFixos> {
+  late final Set<String> _marcados = widget.lista.map((r) => r.id).toSet();
+  bool _salvando = false;
+
+  Future<void> _lancar() async {
+    final estado = Escopo.ler(context);
+    final eu = estado.eu!;
+    final mes = estado.mes;
+    final escolhidos = widget.lista.where((r) => _marcados.contains(r.id)).toList();
+    if (escolhidos.isEmpty) return;
+    setState(() => _salvando = true);
+    final enviado = await estado.lancarVarios([
+      for (final r in escolhidos)
+        Transacao(
+          id: const Uuid().v4(),
+          familiaId: eu.familiaId,
+          contaId: r.contaId,
+          categoriaId: r.categoriaId,
+          autorId: eu.id,
+          paraQuemId: r.paraQuemId,
+          tipo: r.tipo,
+          valor: r.valor,
+          data: r.dataNoMes(mes.ano, mes.mes),
+          descricao: r.descricao,
+          daFamilia: false,
+          versao: 1,
+          recorrenteId: r.id,
+        ),
+    ]);
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.pop(context);
+    messenger.showSnackBar(SnackBar(
+      content: Text(enviado
+          ? (escolhidos.length == 1 ? '1 gasto fixo lançado.' : '${escolhidos.length} gastos fixos lançados.')
+          : 'Salvo no celular. Envia sozinho quando a internet voltar.'),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Cores.de(context);
+    final estado = Escopo.de(context);
+    final mes = estado.mes;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: Text('Gastos fixos de ${mes.rotulo()}', style: Texto.titulo.copyWith(color: c.tinta)),
+          ),
+          Flexible(
+            child: ListView(shrinkWrap: true, children: [
+              for (final r in widget.lista)
+                CheckboxListTile(
+                  value: _marcados.contains(r.id),
+                  onChanged: (v) => setState(() => v == true ? _marcados.add(r.id) : _marcados.remove(r.id)),
+                  title: Text(r.descricao, style: Texto.corpo.copyWith(color: c.tinta)),
+                  subtitle: Text(
+                    [
+                      'dia ${r.dataNoMes(mes.ano, mes.mes).day}',
+                      estado.contasPorId[r.contaId]?.nome ?? 'Conta',
+                      if (r.categoriaId != null) estado.categoriasPorId[r.categoriaId]?.nome ?? '',
+                    ].where((s) => s.isNotEmpty).join(' · '),
+                    style: Texto.detalhe.copyWith(color: c.lapis),
+                  ),
+                  secondary: Text(
+                    formatarReais(r.tipo == TipoTransacao.receita ? r.valor : -r.valor),
+                    style: Texto.detalheForte.copyWith(color: r.tipo == TipoTransacao.receita ? c.receita : c.tinta),
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: FilledButton(
+              onPressed: _salvando || _marcados.isEmpty ? null : _lancar,
+              child: Text(_marcados.length == 1 ? 'Lançar 1 gasto fixo' : 'Lançar ${_marcados.length} gastos fixos'),
+            ),
+          ),
+        ]),
+      ),
     );
   }
 }

@@ -40,10 +40,18 @@ class EstadoApp extends ChangeNotifier {
   Membro? eu;
   List<Membro> membros = [];
   List<Conta> contas = [];
-  List<Categoria> categorias = [];
+  /// Todas, inclusive as arquivadas (para o histórico continuar com nome e ícone).
+  List<Categoria> todasCategorias = [];
+
+  /// As que aparecem para lançar e no orçamento.
+  List<Categoria> get categorias => todasCategorias.where((c) => !c.arquivada).toList();
   Map<String, int> saldos = {};
   List<Transacao> transacoes = [];
   List<LinhaOrcamento> orcamento = [];
+  List<Recorrente> recorrentes = [];
+
+  /// Lançamentos dos meses que ainda não chegaram (parcelas do cartão)
+  List<Transacao> futuros = [];
 
   Mes mes = Mes.atual();
   Visao visao = Visao.familia;
@@ -54,7 +62,7 @@ class EstadoApp extends ChangeNotifier {
 
   Map<String, Membro> get membrosPorId => {for (final m in membros) m.id: m};
   Map<String, Conta> get contasPorId => {for (final c in contas) c.id: c};
-  Map<String, Categoria> get categoriasPorId => {for (final c in categorias) c.id: c};
+  Map<String, Categoria> get categoriasPorId => {for (final c in todasCategorias) c.id: c};
 
   Future<void> iniciar() async {
     await fila.carregar();
@@ -113,10 +121,12 @@ class EstadoApp extends ChangeNotifier {
     eu = null;
     membros = [];
     contas = [];
-    categorias = [];
+    todasCategorias = [];
     saldos = {};
     transacoes = [];
     orcamento = [];
+    recorrentes = [];
+    futuros = [];
   }
 
   /// Busca tudo da família e do mês escolhido.
@@ -133,15 +143,19 @@ class EstadoApp extends ChangeNotifier {
         repo.saldos(),
         repo.transacoesDoMes(f, mes),
         repo.resumoOrcamento(f, mes),
+        repo.recorrentes(f),
+        repo.futuros(f, Mes.atual().seguinte.inicio),
       ]);
       familia = r[0] as Familia;
       membros = r[1] as List<Membro>;
       eu = membros.firstWhere((m) => m.usuarioId == repo.usuario!.id);
       contas = r[2] as List<Conta>;
-      categorias = r[3] as List<Categoria>;
+      todasCategorias = r[3] as List<Categoria>;
       saldos = r[4] as Map<String, int>;
       transacoes = r[5] as List<Transacao>;
       orcamento = r[6] as List<LinhaOrcamento>;
+      recorrentes = r[7] as List<Recorrente>;
+      futuros = r[8] as List<Transacao>;
       erro = null;
     } on ErroApp catch (e) {
       erro = e.mensagem;
@@ -195,15 +209,45 @@ class EstadoApp extends ChangeNotifier {
   /// Saldo somando o que ainda está na fila.
   int saldoDe(Conta c) {
     final pendente = fila.pendentes
-        .where((i) => i.dados['conta_id'] == c.id)
+        .where((i) => i.dados['conta_id'] == c.id || i.dados['conta_destino_id'] == c.id)
         .map((i) => Transacao.fromJson({...i.dados, 'familia_id': c.familiaId}, pendente: true))
-        .fold(0, (s, t) => s + t.efeito);
+        .fold(0, (s, t) => s + t.efeitoNa(c.id));
     return (saldos[c.id] ?? c.saldoInicial) + pendente;
   }
 
   int get saldoNaVisao => contasNaVisao.fold(0, (s, c) => s + saldoDe(c));
 
   ResumoMes get resumoMes => ResumoMes.de(orcamento);
+
+  /// Parcelas já compradas que caem nos próximos meses, na visão atual.
+  List<Transacao> get futurosNaVisao => eu == null
+      ? []
+      : futuros
+          .where((t) => naVisao(t, visao, contas: contasPorId, membros: membrosPorId, meuMembroId: eu!.id))
+          .toList();
+
+  int get comprometido => futurosNaVisao.fold(0, (s, t) => s + t.valor);
+
+  /// Quanto já está comprometido no mês que vem.
+  int get comprometidoProximoMes {
+    final proximo = Mes.atual().seguinte;
+    return futurosNaVisao.where((t) => proximo.contem(t.data)).fold(0, (s, t) => s + t.valor);
+  }
+
+  /// Gastos fixos ativos que ainda não entraram no mês escolhido.
+  List<Recorrente> get recorrentesParaLancar {
+    if (eu == null || mes.compareTo(Mes.atual()) > 0) return [];
+    final podeLancar = contasParaLancarAgora.map((c) => c.id).toSet();
+    final jaLancados = {
+      ...transacoes.where((t) => t.recorrenteId != null).map((t) => t.recorrenteId),
+      ...fila.pendentes
+          .where((i) => i.dados['recorrente_id'] != null && mes.contem(lerDataIso(i.dados['data'])))
+          .map((i) => i.dados['recorrente_id']),
+    };
+    return recorrentes
+        .where((r) => r.ativo && podeLancar.contains(r.contaId) && !jaLancados.contains(r.id))
+        .toList();
+  }
 
   List<Conta> get contasParaLancarAgora => eu == null ? [] : contasParaLancar(contas, eu!);
 
@@ -213,7 +257,11 @@ class EstadoApp extends ChangeNotifier {
   String detalheDe(Transacao t) {
     final conta = contasPorId[t.contaId]?.nome ?? 'Conta privada';
     if (t.tipo == TipoTransacao.ajuste) return conta;
-    return '$conta · ${nomeDe(t.paraQuemId)}';
+    if (t.tipo == TipoTransacao.transferencia) {
+      return '$conta → ${contasPorId[t.contaDestinoId]?.nome ?? 'Conta privada'}';
+    }
+    final base = '$conta · ${nomeDe(t.paraQuemId)}';
+    return t.parcelada ? '$base · parcela ${t.rotuloParcela}' : base;
   }
 
   // ---- Ações --------------------------------------------------------------
@@ -230,6 +278,16 @@ class EstadoApp extends ChangeNotifier {
     await fila.adicionar(t.paraInserir());
     final enviados = await sincronizar();
     return enviados > 0 && !fila.pendentes.any((i) => i.id == t.id);
+  }
+
+  /// Lança vários de uma vez (parcelas, gastos fixos) e sincroniza no fim.
+  Future<bool> lancarVarios(List<Transacao> lista) async {
+    for (final t in lista) {
+      await fila.adicionar(t.paraInserir());
+    }
+    await sincronizar();
+    final ids = lista.map((t) => t.id).toSet();
+    return !fila.pendentes.any((i) => ids.contains(i.id));
   }
 
   Future<int> sincronizar() async {

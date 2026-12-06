@@ -51,6 +51,11 @@ class _PaginaEditarLancamentoState extends State<PaginaEditarLancamento> {
         descricao: _descricao.text.trim().isEmpty ? null : _descricao.text.trim(),
         daFamilia: _daFamilia,
         versao: versao,
+        contaDestinoId: widget.t.contaDestinoId,
+        parcelaGrupo: widget.t.parcelaGrupo,
+        parcelaNum: widget.t.parcelaNum,
+        parcelaTotal: widget.t.parcelaTotal,
+        recorrenteId: widget.t.recorrenteId,
       );
 
   Future<void> _salvar() async {
@@ -120,29 +125,38 @@ class _PaginaEditarLancamentoState extends State<PaginaEditarLancamento> {
   }
 
   Future<void> _apagar() async {
-    final ok = await showDialog<bool>(
+    final t = widget.t;
+    final parcelas = t.parcelada && !t.pendente;
+    // 1 = só este, 2 = todas as parcelas da compra
+    final escolha = await showDialog<int>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Apagar este lançamento?'),
-        content: const Text('Ele sai do saldo e do orçamento. Não dá para desfazer.'),
+        title: Text(parcelas ? 'Apagar a parcela ou a compra toda?' : 'Apagar este lançamento?'),
+        content: Text(parcelas
+            ? 'Esta é a parcela ${t.rotuloParcela}. Apagar a compra toda tira todas as parcelas, dos meses passados e dos próximos. Não dá para desfazer.'
+            : 'Ele sai do saldo e do orçamento. Não dá para desfazer.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Voltar')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Apagar')),
+          TextButton(onPressed: () => Navigator.pop(ctx, 0), child: const Text('Voltar')),
+          if (parcelas) TextButton(onPressed: () => Navigator.pop(ctx, 2), child: Text('Todas as ${t.parcelaTotal} parcelas')),
+          TextButton(onPressed: () => Navigator.pop(ctx, 1), child: Text(parcelas ? 'Só esta parcela' : 'Apagar')),
         ],
       ),
     );
-    if (ok != true || !mounted) return;
+    if (escolha == null || escolha == 0 || !mounted) return;
     final estado = Escopo.ler(context);
     try {
-      if (widget.t.pendente) {
-        await estado.fila.remover(widget.t.id);
+      if (t.pendente) {
+        await estado.fila.remover(t.id);
+      } else if (escolha == 2) {
+        await estado.repo.apagarParcelas(t.parcelaGrupo!);
+        await estado.recarregar();
       } else {
-        await estado.repo.apagarLancamento(widget.t.id);
+        await estado.repo.apagarLancamento(t.id);
         await estado.recarregar();
       }
       if (!mounted) return;
       Navigator.pop(context);
-      avisar(context, 'Lançamento apagado.');
+      avisar(context, escolha == 2 ? 'Compra parcelada apagada.' : 'Lançamento apagado.');
     } on ErroApp catch (e) {
       if (mounted) avisar(context, e.mensagem);
     }
@@ -155,12 +169,14 @@ class _PaginaEditarLancamentoState extends State<PaginaEditarLancamento> {
     final t = widget.t;
     final pode = estado.eu != null && podeEditar(t, estado.eu!);
     final ajuste = t.tipo == TipoTransacao.ajuste;
+    final transf = t.tipo == TipoTransacao.transferencia;
+    final simples = ajuste || transf;
     final editavel = pode && !ajuste;
     final categorias = estado.categorias.where((k) => k.receita == (t.tipo == TipoTransacao.receita)).toList();
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(ajuste ? 'Ajuste de saldo' : 'Lançamento'),
+        title: Text(ajuste ? 'Ajuste de saldo' : transf ? 'Transferência' : 'Lançamento'),
         actions: [
           if (pode) IconButton(tooltip: 'Apagar', icon: Icon(Icons.delete_outline, color: c.vermelho), onPressed: _apagar),
         ],
@@ -168,7 +184,12 @@ class _PaginaEditarLancamentoState extends State<PaginaEditarLancamento> {
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
         Text(
           [
-            estado.contasPorId[t.contaId]?.nome ?? 'Conta privada',
+            if (transf)
+              '${estado.contasPorId[t.contaId]?.nome ?? 'Conta privada'} → ${estado.contasPorId[t.contaDestinoId]?.nome ?? 'Conta privada'}'
+            else
+              estado.contasPorId[t.contaId]?.nome ?? 'Conta privada',
+            if (t.parcelada) 'parcela ${t.rotuloParcela}',
+            if (t.recorrenteId != null) 'gasto fixo',
             'lançado por ${estado.nomeDe(t.autorId)}',
             if (t.pendente) 'esperando internet',
           ].join(' · '),
@@ -180,9 +201,9 @@ class _PaginaEditarLancamentoState extends State<PaginaEditarLancamento> {
           const SizedBox(height: 12),
           Text(
             [
-              if (!ajuste) estado.categoriasPorId[t.categoriaId]?.nome ?? 'Sem categoria',
+              if (!simples) estado.categoriasPorId[t.categoriaId]?.nome ?? 'Sem categoria',
               rotuloDia(t.data),
-              if (!ajuste) 'para ${estado.nomeDe(t.paraQuemId)}',
+              if (!simples) 'para ${estado.nomeDe(t.paraQuemId)}',
             ].join(' · '),
             style: Texto.corpo.copyWith(color: c.tinta),
           ),
@@ -196,6 +217,7 @@ class _PaginaEditarLancamentoState extends State<PaginaEditarLancamento> {
           ],
         ] else ...[
           CampoValor(controller: _valor, rotulo: 'Valor'),
+          if (!transf) ...[
           const SizedBox(height: 14),
           DropdownButtonFormField<String?>(
             initialValue: categorias.any((k) => k.id == _categoria) ? _categoria : null,
@@ -213,6 +235,7 @@ class _PaginaEditarLancamentoState extends State<PaginaEditarLancamento> {
             ],
             onChanged: estado.eu!.papel == Papel.dependente ? null : (v) => setState(() => _paraQuem = v),
           ),
+          ],
           const SizedBox(height: 14),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), alignment: Alignment.centerLeft),
@@ -234,7 +257,7 @@ class _PaginaEditarLancamentoState extends State<PaginaEditarLancamento> {
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(labelText: 'Descrição (opcional)'),
           ),
-          if (estado.contasPorId[t.contaId]?.daFamilia == false)
+          if (!transf && estado.contasPorId[t.contaId]?.daFamilia == false)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _daFamilia,

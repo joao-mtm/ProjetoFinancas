@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/dinheiro.dart';
 import '../../core/filtro.dart';
 import '../../core/mes.dart';
+import '../../core/parcelas.dart';
 import '../../data/modelos.dart';
 import '../../estado.dart';
 import '../componentes.dart';
@@ -42,7 +43,10 @@ class _PaginaNovoLancamentoState extends State<PaginaNovoLancamento> {
   DateTime _data = DateTime.now();
   String _descricao = '';
   bool _daFamilia = false;
+  int _parcelas = 1;
   bool _salvando = false;
+
+  bool get _transferindo => _tipo == TipoTransacao.transferencia;
 
   @override
   void initState() {
@@ -84,19 +88,79 @@ class _PaginaNovoLancamentoState extends State<PaginaNovoLancamento> {
     );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_chaveUltimaConta, _conta.id);
+
+    if (_parcelas > 1 && _tipo == TipoTransacao.despesa) {
+      // Compra parcelada: uma parcela por mês, a partir da data da compra
+      final grupo = const Uuid().v4();
+      final valores = dividirEmParcelas(t.valor, _parcelas);
+      final lista = [
+        for (var i = 0; i < _parcelas; i++)
+          Transacao(
+            id: const Uuid().v4(),
+            familiaId: t.familiaId,
+            contaId: t.contaId,
+            categoriaId: t.categoriaId,
+            autorId: t.autorId,
+            paraQuemId: t.paraQuemId,
+            tipo: t.tipo,
+            valor: valores[i],
+            data: somarMeses(t.data, i),
+            descricao: t.descricao,
+            daFamilia: t.daFamilia,
+            versao: 1,
+            parcelaGrupo: grupo,
+            parcelaNum: i + 1,
+            parcelaTotal: _parcelas,
+          ),
+      ];
+      final enviado = await estado.lancarVarios(lista);
+      _fechar(enviado
+          ? '${cat.nome}: ${_parcelas}x de ${formatarReais(valores.last)} lançado.'
+          : 'Salvo no celular. Envia sozinho quando a internet voltar.');
+      return;
+    }
+
     final enviado = await estado.lancar(t);
+    _fechar(enviado
+        ? '${cat.nome}: ${formatarReais(t.valor)} lançado.'
+        : 'Salvo no celular. Envia sozinho quando a internet voltar.');
+  }
+
+  /// Transferência: o valor sai da conta escolhida e entra no destino tocado.
+  Future<void> _transferir(Conta destino) async {
+    if (_teclado.vazio) {
+      avisar(context, 'Digite o valor antes de escolher a conta de destino.');
+      return;
+    }
+    if (_salvando) return;
+    setState(() => _salvando = true);
+    final estado = Escopo.ler(context);
+    final t = Transacao(
+      id: const Uuid().v4(),
+      familiaId: estado.eu!.familiaId,
+      contaId: _conta.id,
+      categoriaId: null,
+      autorId: estado.eu!.id,
+      paraQuemId: null,
+      tipo: TipoTransacao.transferencia,
+      valor: _teclado.centavos,
+      data: DateTime(_data.year, _data.month, _data.day),
+      descricao: _descricao.trim().isEmpty ? null : _descricao.trim(),
+      daFamilia: false,
+      versao: 1,
+      contaDestinoId: destino.id,
+    );
+    final enviado = await estado.lancar(t);
+    _fechar(enviado
+        ? '${formatarReais(t.valor)} de ${_conta.nome} para ${destino.nome}.'
+        : 'Salvo no celular. Envia sozinho quando a internet voltar.');
+  }
+
+  void _fechar(String mensagem) {
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          enviado
-              ? '${cat.nome}: ${formatarReais(t.valor)} lançado.'
-              : 'Salvo no celular. Envia sozinho quando a internet voltar.',
-        ),
-      ),
-    );
+    messenger.showSnackBar(SnackBar(content: Text(mensagem)));
   }
 
   Future<void> _maisOpcoes() async {
@@ -104,8 +168,11 @@ class _PaginaNovoLancamentoState extends State<PaginaNovoLancamento> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) =>
-          _FolhaOpcoes(inicial: _Opcoes(_conta, _paraQuem, _data, _descricao, _daFamilia), estado: Escopo.ler(context)),
+      builder: (_) => _FolhaOpcoes(
+        inicial: _Opcoes(_conta, _paraQuem, _data, _descricao, _daFamilia, _parcelas),
+        estado: Escopo.ler(context),
+        tipo: _tipo,
+      ),
     );
     if (r == null) return;
     setState(() {
@@ -114,6 +181,7 @@ class _PaginaNovoLancamentoState extends State<PaginaNovoLancamento> {
       _data = r.data;
       _descricao = r.descricao;
       _daFamilia = r.daFamilia;
+      _parcelas = r.parcelas;
     });
   }
 
@@ -122,10 +190,17 @@ class _PaginaNovoLancamentoState extends State<PaginaNovoLancamento> {
     final c = Cores.de(context);
     final estado = Escopo.de(context);
     final categorias = estado.categorias.where((k) => k.receita == (_tipo == TipoTransacao.receita)).toList();
+    final destinos = estado.contasParaLancarAgora.where((k) => k.id != _conta.id).toList();
+    final podeTransferir = estado.contasParaLancarAgora.length >= 2;
+    final parcelado = _parcelas > 1 && _tipo == TipoTransacao.despesa;
     final resumo = [
-      _conta.nome,
+      _transferindo ? 'De ${_conta.nome}' : _conta.nome,
       rotuloDia(_data),
-      estado.nomeDe(_paraQuem),
+      if (!_transferindo) estado.nomeDe(_paraQuem),
+      if (parcelado)
+        _teclado.vazio
+            ? '${_parcelas}x'
+            : '${_parcelas}x de ${formatarReais(dividirEmParcelas(_teclado.centavos, _parcelas).last)}',
       if (_descricao.trim().isNotEmpty) _descricao.trim(),
     ].join(' · ');
 
@@ -134,9 +209,10 @@ class _PaginaNovoLancamentoState extends State<PaginaNovoLancamento> {
         leading: IconButton(tooltip: 'Fechar', icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
         title: SegmentedButton<TipoTransacao>(
           showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: TipoTransacao.despesa, label: Text('Gasto')),
-            ButtonSegment(value: TipoTransacao.receita, label: Text('Entrada')),
+          segments: [
+            const ButtonSegment(value: TipoTransacao.despesa, label: Text('Gasto')),
+            const ButtonSegment(value: TipoTransacao.receita, label: Text('Entrada')),
+            if (podeTransferir) const ButtonSegment(value: TipoTransacao.transferencia, label: Text('Transferir')),
           ],
           selected: {_tipo},
           onSelectionChanged: (s) => setState(() => _tipo = s.first),
@@ -169,6 +245,26 @@ class _PaginaNovoLancamentoState extends State<PaginaNovoLancamento> {
               label: Text(resumo, maxLines: 1, overflow: TextOverflow.ellipsis, style: Texto.detalheForte),
             ),
             const Divider(),
+            if (_transferindo)
+              Expanded(
+                child: ListView(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                      child: Text('Para qual conta?', style: Texto.detalheForte.copyWith(color: c.lapis)),
+                    ),
+                    for (final d in destinos)
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                        leading: Icon(Icons.account_balance_wallet_outlined, color: c.caneta),
+                        title: Text(d.nome, style: Texto.corpo.copyWith(color: c.tinta)),
+                        subtitle: Text(rotuloTipoConta(d.tipo), style: Texto.detalhe.copyWith(color: c.lapis)),
+                        onTap: _salvando ? null : () => _transferir(d),
+                      ),
+                  ],
+                ),
+              )
+            else
             // Categorias: tocar já salva
             Expanded(
               child: GridView.builder(
@@ -275,14 +371,16 @@ class _Opcoes {
   final DateTime data;
   final String descricao;
   final bool daFamilia;
-  const _Opcoes(this.conta, this.paraQuem, this.data, this.descricao, this.daFamilia);
+  final int parcelas;
+  const _Opcoes(this.conta, this.paraQuem, this.data, this.descricao, this.daFamilia, this.parcelas);
 }
 
 class _FolhaOpcoes extends StatefulWidget {
-  const _FolhaOpcoes({required this.inicial, required this.estado});
+  const _FolhaOpcoes({required this.inicial, required this.estado, required this.tipo});
 
   final _Opcoes inicial;
   final EstadoApp estado;
+  final TipoTransacao tipo;
 
   @override
   State<_FolhaOpcoes> createState() => _FolhaOpcoesState();
@@ -294,6 +392,9 @@ class _FolhaOpcoesState extends State<_FolhaOpcoes> {
   late DateTime _data = widget.inicial.data;
   late final _descricao = TextEditingController(text: widget.inicial.descricao);
   late bool _daFamilia = widget.inicial.daFamilia;
+  late int _parcelas = widget.inicial.parcelas;
+
+  bool get _transferencia => widget.tipo == TipoTransacao.transferencia;
 
   @override
   void dispose() {
@@ -318,13 +419,14 @@ class _FolhaOpcoesState extends State<_FolhaOpcoes> {
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
               initialValue: _conta.id,
-              decoration: const InputDecoration(labelText: 'Conta'),
+              decoration: InputDecoration(labelText: _transferencia ? 'Sai da conta' : 'Conta'),
               items: [for (final k in contas) DropdownMenuItem(value: k.id, child: Text(k.nome))],
               onChanged: (id) => setState(() {
                 _conta = contas.firstWhere((k) => k.id == id);
                 _paraQuem = paraQuemPadrao(_conta);
               }),
             ),
+            if (!_transferencia) ...[
             const SizedBox(height: 14),
             DropdownButtonFormField<String?>(
               initialValue: _paraQuem,
@@ -335,6 +437,18 @@ class _FolhaOpcoesState extends State<_FolhaOpcoes> {
               ],
               onChanged: eu.papel == Papel.dependente ? null : (v) => setState(() => _paraQuem = v),
             ),
+            ],
+            if (widget.tipo == TipoTransacao.despesa) ...[
+              const SizedBox(height: 14),
+              DropdownButtonFormField<int>(
+                initialValue: _parcelas,
+                decoration: const InputDecoration(labelText: 'Parcelas', helperText: 'Compra no cartão: uma parcela entra em cada mês'),
+                items: [
+                  for (var n = 1; n <= 24; n++) DropdownMenuItem(value: n, child: Text(n == 1 ? 'À vista' : '${n}x')),
+                ],
+                onChanged: (v) => setState(() => _parcelas = v ?? 1),
+              ),
+            ],
             const SizedBox(height: 14),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), alignment: Alignment.centerLeft),
@@ -356,7 +470,7 @@ class _FolhaOpcoesState extends State<_FolhaOpcoes> {
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(labelText: 'Descrição (opcional)', hintText: 'Feira do sábado'),
             ),
-            if (!_conta.daFamilia && eu.papel != Papel.dependente)
+            if (!_transferencia && !_conta.daFamilia && eu.papel != Papel.dependente)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _daFamilia,
@@ -368,7 +482,7 @@ class _FolhaOpcoesState extends State<_FolhaOpcoes> {
             FilledButton(
               onPressed: () => Navigator.pop(
                 context,
-                _Opcoes(_conta, _paraQuem, _data, _descricao.text, _conta.daFamilia ? false : _daFamilia),
+                _Opcoes(_conta, _paraQuem, _data, _descricao.text, _conta.daFamilia ? false : _daFamilia, _parcelas),
               ),
               child: const Text('Usar estas opções'),
             ),

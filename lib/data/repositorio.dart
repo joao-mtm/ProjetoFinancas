@@ -47,6 +47,9 @@ ErroApp traduzirErro(Object e) {
   if (e is PostgrestException) {
     // Mensagens escritas nas funções do banco já estão em português
     if (e.code == 'P0001' || e.code == 'P0002' || e.code == '42501') return ErroApp(e.message);
+    if (e.code == '23505' && e.message.contains('recorrente')) {
+      return const ErroApp('Este gasto fixo já foi lançado neste mês.');
+    }
     if (e.message.contains('row-level security')) {
       return const ErroApp('Você não tem permissão para isso nesta família.');
     }
@@ -170,7 +173,6 @@ class Repositorio {
             .from('categoria')
             .select()
             .eq('familia_id', familiaId)
-            .eq('arquivada', false)
             .order('ordem', ascending: true);
         return r.map(Categoria.fromJson).toList();
       });
@@ -216,6 +218,88 @@ class Repositorio {
       });
 
   Future<void> apagarLancamento(String id) => _chamar(() => _db.from('transacao').delete().eq('id', id));
+
+  /// Apaga todas as parcelas de uma compra.
+  Future<void> apagarParcelas(String grupo) =>
+      _chamar(() => _db.from('transacao').delete().eq('parcela_grupo', grupo));
+
+  /// Lançamentos de meses que ainda não chegaram (parcelas do cartão).
+  Future<List<Transacao>> futuros(String familiaId, DateTime aPartirDe) => _chamar(() async {
+        final r = await _db
+            .from('transacao')
+            .select()
+            .eq('familia_id', familiaId)
+            .eq('tipo', 'despesa')
+            .gte('data', dataIso(aPartirDe))
+            .order('data', ascending: true);
+        return r.map((j) => Transacao.fromJson(j)).toList();
+      });
+
+  // ---- Gastos fixos -------------------------------------------------------
+
+  Future<List<Recorrente>> recorrentes(String familiaId) => _chamar(() async {
+        final r = await _db.from('recorrente').select().eq('familia_id', familiaId).order('dia', ascending: true);
+        return r.map(Recorrente.fromJson).toList();
+      });
+
+  Future<void> salvarRecorrente({
+    String? id,
+    required String contaId,
+    required String? categoriaId,
+    required String? paraQuemId,
+    required TipoTransacao tipo,
+    required int valor,
+    required int dia,
+    required String descricao,
+    bool ativo = true,
+  }) =>
+      _chamar(() async {
+        final dados = {
+          'conta_id': contaId,
+          'categoria_id': categoriaId,
+          'para_quem_id': paraQuemId,
+          'tipo': tipo.name,
+          'valor_centavos': valor,
+          'dia': dia,
+          'descricao': descricao.trim(),
+          'ativo': ativo,
+        };
+        if (id == null) {
+          await _db.from('recorrente').insert(dados);
+        } else {
+          await _db.from('recorrente').update(dados).eq('id', id);
+        }
+      });
+
+  Future<void> apagarRecorrente(String id) => _chamar(() => _db.from('recorrente').delete().eq('id', id));
+
+  // ---- Categorias (administradores) ---------------------------------------
+
+  Future<void> salvarCategoria({
+    String? id,
+    required String familiaId,
+    required String nome,
+    required bool receita,
+    required String icone,
+    required String cor,
+    required int ordem,
+  }) =>
+      _chamar(() async {
+        final dados = {'nome': nome.trim(), 'icone': icone, 'cor': cor};
+        if (id == null) {
+          await _db.from('categoria').insert({
+            ...dados,
+            'familia_id': familiaId,
+            'tipo': receita ? 'receita' : 'despesa',
+            'ordem': ordem,
+          });
+        } else {
+          await _db.from('categoria').update(dados).eq('id', id);
+        }
+      });
+
+  Future<void> arquivarCategoria(String id) =>
+      _chamar(() => _db.from('categoria').update({'arquivada': true}).eq('id', id));
 
   // ---- Orçamento ----------------------------------------------------------
 

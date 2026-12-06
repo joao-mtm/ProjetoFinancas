@@ -116,6 +116,7 @@ class Categoria {
   final int cor;
   final bool dedutivelIr;
   final int ordem;
+  final bool arquivada;
 
   const Categoria({
     required this.id,
@@ -125,6 +126,7 @@ class Categoria {
     required this.cor,
     this.dedutivelIr = false,
     this.ordem = 0,
+    this.arquivada = false,
   });
 
   factory Categoria.fromJson(Map<String, dynamic> j) => Categoria(
@@ -135,6 +137,7 @@ class Categoria {
         cor: int.parse((j['cor'] as String).replaceFirst('#', 'FF'), radix: 16),
         dedutivelIr: j['dedutivel_ir'] ?? false,
         ordem: _int(j['ordem'] ?? 0),
+        arquivada: j['arquivada'] ?? false,
       );
 }
 
@@ -152,6 +155,17 @@ class Transacao {
   final bool daFamilia;
   final int versao;
 
+  /// Transferência: conta que recebe o dinheiro
+  final String? contaDestinoId;
+
+  /// Compra parcelada: grupo, número da parcela e total
+  final String? parcelaGrupo;
+  final int? parcelaNum;
+  final int? parcelaTotal;
+
+  /// Gerado por um gasto fixo
+  final String? recorrenteId;
+
   /// true enquanto está só na fila do celular
   final bool pendente;
 
@@ -168,8 +182,28 @@ class Transacao {
     required this.descricao,
     required this.daFamilia,
     required this.versao,
+    this.contaDestinoId,
+    this.parcelaGrupo,
+    this.parcelaNum,
+    this.parcelaTotal,
+    this.recorrenteId,
     this.pendente = false,
   });
+
+  bool get parcelada => parcelaGrupo != null;
+
+  /// "3/10" para compras parceladas
+  String? get rotuloParcela => parcelada ? '$parcelaNum/$parcelaTotal' : null;
+
+  /// Efeito no saldo de uma conta específica (transferência sai de uma e entra na outra).
+  int efeitoNa(String contaId) {
+    if (tipo == TipoTransacao.transferencia) {
+      if (contaId == this.contaId) return -valor;
+      if (contaId == contaDestinoId) return valor;
+      return 0;
+    }
+    return contaId == this.contaId ? efeito : 0;
+  }
 
   /// Efeito no saldo: despesa negativa, receita positiva, ajuste com sinal.
   int get efeito => switch (tipo) {
@@ -192,6 +226,11 @@ class Transacao {
         descricao: j['descricao'],
         daFamilia: j['da_familia'] ?? false,
         versao: _int(j['versao'] ?? 1),
+        contaDestinoId: j['conta_destino_id'],
+        parcelaGrupo: j['parcela_grupo'],
+        parcelaNum: j['parcela_num'] == null ? null : _int(j['parcela_num']),
+        parcelaTotal: j['parcela_total'] == null ? null : _int(j['parcela_total']),
+        recorrenteId: j['recorrente_id'],
         pendente: pendente,
       );
 
@@ -206,5 +245,53 @@ class Transacao {
         'data': dataIso(data),
         'descricao': descricao,
         'da_familia': daFamilia,
+        if (contaDestinoId != null) 'conta_destino_id': contaDestinoId,
+        if (parcelaGrupo != null) 'parcela_grupo': parcelaGrupo,
+        if (parcelaNum != null) 'parcela_num': parcelaNum,
+        if (parcelaTotal != null) 'parcela_total': parcelaTotal,
+        if (recorrenteId != null) 'recorrente_id': recorrenteId,
       };
+}
+
+/// Gasto fixo: lançado todo mês com um toque.
+class Recorrente {
+  final String id;
+  final String contaId;
+  final String? categoriaId;
+  final String? paraQuemId;
+  final TipoTransacao tipo;
+  final int valor;
+  final int dia;
+  final String descricao;
+  final bool ativo;
+
+  const Recorrente({
+    required this.id,
+    required this.contaId,
+    required this.categoriaId,
+    required this.paraQuemId,
+    required this.tipo,
+    required this.valor,
+    required this.dia,
+    required this.descricao,
+    this.ativo = true,
+  });
+
+  factory Recorrente.fromJson(Map<String, dynamic> j) => Recorrente(
+        id: j['id'],
+        contaId: j['conta_id'],
+        categoriaId: j['categoria_id'],
+        paraQuemId: j['para_quem_id'],
+        tipo: _enum(TipoTransacao.values, j['tipo']),
+        valor: _int(j['valor_centavos']),
+        dia: _int(j['dia']),
+        descricao: j['descricao'],
+        ativo: j['ativo'] ?? true,
+      );
+
+  /// Data em que cai no mês (dia 31 vira o último dia dos meses curtos).
+  DateTime dataNoMes(int ano, int mes) {
+    final ultimo = DateTime(ano, mes + 1, 0).day;
+    return DateTime(ano, mes, dia > ultimo ? ultimo : dia);
+  }
 }

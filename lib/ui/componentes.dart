@@ -123,6 +123,18 @@ IconData iconeDaCategoria(String? nome) => switch (nome) {
       'salario' => Icons.work_outline,
       'extra' => Icons.add_card_outlined,
       'ajuste' => Icons.tune,
+      'transferencia' => Icons.swap_horiz,
+      'carro' => Icons.directions_car_outlined,
+      'combustivel' => Icons.local_gas_station_outlined,
+      'farmacia' => Icons.local_pharmacy_outlined,
+      'academia' => Icons.fitness_center,
+      'beleza' => Icons.spa_outlined,
+      'bebe' => Icons.child_friendly_outlined,
+      'viagem' => Icons.flight_outlined,
+      'celular' => Icons.smartphone_outlined,
+      'doacao' => Icons.volunteer_activism_outlined,
+      'investimento' => Icons.savings_outlined,
+      'trabalho' => Icons.business_center_outlined,
       _ => Icons.more_horiz,
     };
 
@@ -140,6 +152,7 @@ class Valor extends StatelessWidget {
     return switch (t.tipo) {
       TipoTransacao.receita => Text('+${formatarReais(t.valor)}', style: base.copyWith(color: c.receita)),
       TipoTransacao.ajuste => Text(formatarReais(t.valor), style: base.copyWith(color: c.lapis)),
+      TipoTransacao.transferencia => Text(formatarReais(t.valor), style: base.copyWith(color: c.lapis)),
       _ => Text(formatarReais(t.valor), style: base.copyWith(color: c.tinta)),
     };
   }
@@ -163,16 +176,23 @@ class LinhaLancamento extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Cores.de(context);
-    final titulo = t.tipo == TipoTransacao.ajuste
-        ? 'Ajuste de saldo'
-        : (t.descricao?.isNotEmpty == true ? t.descricao! : (categoria?.nome ?? 'Sem categoria'));
+    final titulo = switch (t.tipo) {
+      TipoTransacao.ajuste => 'Ajuste de saldo',
+      TipoTransacao.transferencia => t.descricao?.isNotEmpty == true ? t.descricao! : 'Transferência',
+      _ => t.descricao?.isNotEmpty == true ? t.descricao! : (categoria?.nome ?? 'Sem categoria'),
+    };
+    final especial = switch (t.tipo) {
+      TipoTransacao.ajuste => 'ajuste',
+      TipoTransacao.transferencia => 'transferencia',
+      _ => null,
+    };
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         child: Row(children: [
-          t.tipo == TipoTransacao.ajuste
-              ? SeloCategoria(categoria: Categoria(id: '', nome: '', receita: false, icone: 'ajuste', cor: c.lapis.toARGB32()))
+          especial != null
+              ? SeloCategoria(categoria: Categoria(id: '', nome: '', receita: false, icone: especial, cor: c.lapis.toARGB32()))
               : SeloCategoria(categoria: categoria),
           const SizedBox(width: 14),
           Expanded(
@@ -306,3 +326,21 @@ void avisar(BuildContext context, String texto) {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(texto)));
 }
+
+/// Ícones que dá para escolher ao criar uma categoria.
+const iconesDeCategoria = [
+  'mercado', 'moradia', 'contas', 'restaurante', 'transporte', 'carro', 'combustivel', 'saude',
+  'farmacia', 'academia', 'beleza', 'educacao', 'bebe', 'lazer', 'viagem', 'vestuario',
+  'assinaturas', 'celular', 'pets', 'presentes', 'doacao', 'tarifas', 'investimento', 'salario',
+  'trabalho', 'extra', 'outros',
+];
+
+/// Cores das categorias (contraste bom no papel branco e no modo escuro).
+const coresDeCategoria = [
+  '#2E7D4F', '#3B7F8C', '#4A6FA5', '#6A4FB0', '#9C4FA0', '#C24E7E',
+  '#B83A5E', '#C2563A', '#D08A1E', '#8A5A2B', '#7A6A2E', '#50607A',
+];
+
+Color corDeHex(String hex) => Color(int.parse(hex.replaceFirst('#', 'FF'), radix: 16));
+
+String hexDeCor(int argb) => '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';

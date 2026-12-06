@@ -25,11 +25,15 @@ bool naVisao(
   required String meuMembroId,
 }) {
   final conta = contas[t.contaId];
+  final destino = t.contaDestinoId == null ? null : contas[t.contaDestinoId];
   switch (visao) {
     case Visao.eu:
-      return (conta != null && contaMinha(conta, meuMembroId)) || t.paraQuemId == meuMembroId;
+      return (conta != null && contaMinha(conta, meuMembroId)) ||
+          (destino != null && contaMinha(destino, meuMembroId)) ||
+          t.paraQuemId == meuMembroId;
     case Visao.familia:
-      return conta == null || contaDaFamilia(conta, membros) || t.daFamilia;
+      return conta == null || contaDaFamilia(conta, membros) || t.daFamilia ||
+          (destino != null && contaDaFamilia(destino, membros));
   }
 }
 
