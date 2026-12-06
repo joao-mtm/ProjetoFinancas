@@ -1,0 +1,355 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../core/dinheiro.dart';
+import '../../core/filtro.dart';
+import '../../core/mes.dart';
+import '../../data/modelos.dart';
+import '../../estado.dart';
+import '../componentes.dart';
+import '../escopo.dart';
+import '../tema.dart';
+
+const _chaveUltimaConta = 'ultima_conta';
+
+Future<void> abrirNovoLancamento(BuildContext context) async {
+  final prefs = await SharedPreferences.getInstance();
+  if (!context.mounted) return;
+  await Navigator.of(context).push(MaterialPageRoute<void>(
+    fullscreenDialog: true,
+    builder: (_) => PaginaNovoLancamento(ultimaConta: prefs.getString(_chaveUltimaConta)),
+  ));
+}
+
+/// Lançar em dois toques: o valor no teclado, depois a categoria.
+class PaginaNovoLancamento extends StatefulWidget {
+  const PaginaNovoLancamento({super.key, this.ultimaConta});
+
+  final String? ultimaConta;
+
+  @override
+  State<PaginaNovoLancamento> createState() => _PaginaNovoLancamentoState();
+}
+
+class _PaginaNovoLancamentoState extends State<PaginaNovoLancamento> {
+  final _teclado = TecladoValor();
+  TipoTransacao _tipo = TipoTransacao.despesa;
+  late Conta _conta;
+  late String? _paraQuem;
+  DateTime _data = DateTime.now();
+  String _descricao = '';
+  bool _daFamilia = false;
+  bool _salvando = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final contas = Escopo.ler(context).contasParaLancarAgora;
+    _conta = contas.firstWhere((c) => c.id == widget.ultimaConta, orElse: () => contas.first);
+    _paraQuem = paraQuemPadrao(_conta);
+  }
+
+  void _tecla(String t) => setState(() {
+        if (t == '⌫') {
+          _teclado.apagar();
+        } else {
+          _teclado.digitar(t);
+        }
+      });
+
+  Future<void> _salvar(Categoria cat) async {
+    if (_teclado.vazio) {
+      avisar(context, 'Digite o valor antes de escolher a categoria.');
+      return;
+    }
+    if (_salvando) return;
+    setState(() => _salvando = true);
+    final estado = Escopo.ler(context);
+    final t = Transacao(
+      id: const Uuid().v4(),
+      familiaId: estado.eu!.familiaId,
+      contaId: _conta.id,
+      categoriaId: cat.id,
+      autorId: estado.eu!.id,
+      paraQuemId: _paraQuem,
+      tipo: _tipo,
+      valor: _teclado.centavos,
+      data: DateTime(_data.year, _data.month, _data.day),
+      descricao: _descricao.trim().isEmpty ? null : _descricao.trim(),
+      daFamilia: _daFamilia,
+      versao: 1,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_chaveUltimaConta, _conta.id);
+    final enviado = await estado.lancar(t);
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.pop(context);
+    messenger.showSnackBar(SnackBar(
+      content: Text(enviado
+          ? '${cat.nome}: ${formatarReais(t.valor)} lançado.'
+          : 'Salvo no celular. Envia sozinho quando a internet voltar.'),
+    ));
+  }
+
+  Future<void> _maisOpcoes() async {
+    final r = await showModalBottomSheet<_Opcoes>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _FolhaOpcoes(
+        inicial: _Opcoes(_conta, _paraQuem, _data, _descricao, _daFamilia),
+        estado: Escopo.ler(context),
+      ),
+    );
+    if (r == null) return;
+    setState(() {
+      _conta = r.conta;
+      _paraQuem = r.paraQuem;
+      _data = r.data;
+      _descricao = r.descricao;
+      _daFamilia = r.daFamilia;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Cores.de(context);
+    final estado = Escopo.de(context);
+    final categorias = estado.categorias.where((k) => k.receita == (_tipo == TipoTransacao.receita)).toList();
+    final resumo = [
+      _conta.nome,
+      rotuloDia(_data),
+      estado.nomeDe(_paraQuem),
+      if (_descricao.trim().isNotEmpty) _descricao.trim(),
+    ].join(' · ');
+
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(tooltip: 'Fechar', icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+        title: SegmentedButton<TipoTransacao>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: TipoTransacao.despesa, label: Text('Gasto')),
+            ButtonSegment(value: TipoTransacao.receita, label: Text('Entrada')),
+          ],
+          selected: {_tipo},
+          onSelectionChanged: (s) => setState(() => _tipo = s.first),
+        ),
+        centerTitle: true,
+      ),
+      body: SafeArea(
+        child: Column(children: [
+          // O valor, escrito à caneta
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            child: Semantics(
+              liveRegion: true,
+              label: 'Valor ${formatarReais(_teclado.centavos)}',
+              child: FittedBox(
+                child: Text(
+                  formatarReais(_teclado.centavos),
+                  style: Texto.valor.copyWith(
+                    fontSize: 52,
+                    color: _teclado.vazio ? c.linha : (_tipo == TipoTransacao.receita ? c.receita : c.caneta),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: _maisOpcoes,
+            icon: const Icon(Icons.tune, size: 18),
+            label: Text(resumo, maxLines: 1, overflow: TextOverflow.ellipsis, style: Texto.detalheForte),
+          ),
+          const Divider(),
+          // Categorias: tocar já salva
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 96,
+                mainAxisExtent: 84,
+                crossAxisSpacing: 4,
+                mainAxisSpacing: 4,
+              ),
+              itemCount: categorias.length,
+              itemBuilder: (_, i) {
+                final k = categorias[i];
+                return InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _salvando ? null : () => _salvar(k),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    SeloCategoria(categoria: k, tamanho: 42),
+                    const SizedBox(height: 6),
+                    Text(k.nome,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Texto.detalhe.copyWith(color: c.tinta, fontSize: 13)),
+                  ]),
+                );
+              },
+            ),
+          ),
+          const Divider(),
+          _Teclado(aoTocar: _tecla, aoLimpar: () => setState(_teclado.limpar)),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Teclado extends StatelessWidget {
+  const _Teclado({required this.aoTocar, required this.aoLimpar});
+
+  final ValueChanged<String> aoTocar;
+  final VoidCallback aoLimpar;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Cores.de(context);
+    const linhas = [
+      ['1', '2', '3'],
+      ['4', '5', '6'],
+      ['7', '8', '9'],
+      ['00', '0', '⌫'],
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+      child: Column(children: [
+        for (final l in linhas)
+          Row(children: [
+            for (final t in l)
+              Expanded(
+                child: SizedBox(
+                  height: 54,
+                  child: t == '⌫'
+                      ? GestureDetector(
+                          onLongPress: aoLimpar,
+                          child: TextButton(
+                            onPressed: () => aoTocar(t),
+                            child: Icon(Icons.backspace_outlined, color: c.tinta, semanticLabel: 'Apagar'),
+                          ),
+                        )
+                      : TextButton(
+                          onPressed: () {
+                            for (final d in t.split('')) {
+                              aoTocar(d);
+                            }
+                          },
+                          child: Text(t, style: Texto.titulo.copyWith(color: c.tinta)),
+                        ),
+                ),
+              ),
+          ]),
+      ]),
+    );
+  }
+}
+
+class _Opcoes {
+  final Conta conta;
+  final String? paraQuem;
+  final DateTime data;
+  final String descricao;
+  final bool daFamilia;
+  const _Opcoes(this.conta, this.paraQuem, this.data, this.descricao, this.daFamilia);
+}
+
+class _FolhaOpcoes extends StatefulWidget {
+  const _FolhaOpcoes({required this.inicial, required this.estado});
+
+  final _Opcoes inicial;
+  final EstadoApp estado;
+
+  @override
+  State<_FolhaOpcoes> createState() => _FolhaOpcoesState();
+}
+
+class _FolhaOpcoesState extends State<_FolhaOpcoes> {
+  late Conta _conta = widget.inicial.conta;
+  late String? _paraQuem = widget.inicial.paraQuem;
+  late DateTime _data = widget.inicial.data;
+  late final _descricao = TextEditingController(text: widget.inicial.descricao);
+  late bool _daFamilia = widget.inicial.daFamilia;
+
+  @override
+  void dispose() {
+    _descricao.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Cores.de(context);
+    final contas = widget.estado.contasParaLancarAgora;
+    final membros = widget.estado.membros;
+    final eu = widget.estado.eu!;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+      child: SingleChildScrollView(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Text('Mais opções', style: Texto.titulo.copyWith(color: c.tinta)),
+          const SizedBox(height: 16),
+          DropdownButtonFormField<String>(
+            initialValue: _conta.id,
+            decoration: const InputDecoration(labelText: 'Conta'),
+            items: [for (final k in contas) DropdownMenuItem(value: k.id, child: Text(k.nome))],
+            onChanged: (id) => setState(() {
+              _conta = contas.firstWhere((k) => k.id == id);
+              _paraQuem = paraQuemPadrao(_conta);
+            }),
+          ),
+          const SizedBox(height: 14),
+          DropdownButtonFormField<String?>(
+            initialValue: _paraQuem,
+            decoration: const InputDecoration(labelText: 'Para quem foi'),
+            items: [
+              const DropdownMenuItem(value: null, child: Text('Casa (todos)')),
+              for (final m in membros) DropdownMenuItem(value: m.id, child: Text(m.apelido)),
+            ],
+            onChanged: eu.papel == Papel.dependente ? null : (v) => setState(() => _paraQuem = v),
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), alignment: Alignment.centerLeft),
+            icon: const Icon(Icons.event_outlined),
+            label: Text('Data: ${rotuloDia(_data)}'),
+            onPressed: () async {
+              final d = await showDatePicker(
+                context: context,
+                initialDate: _data,
+                firstDate: DateTime(2020),
+                lastDate: DateTime.now().add(const Duration(days: 366)),
+              );
+              if (d != null) setState(() => _data = d);
+            },
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _descricao,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Descrição (opcional)', hintText: 'Feira do sábado'),
+          ),
+          if (!_conta.daFamilia && eu.papel != Papel.dependente)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _daFamilia,
+              onChanged: (v) => setState(() => _daFamilia = v),
+              title: const Text('Gasto da casa'),
+              subtitle: const Text('Paguei com a minha conta, mas entra no orçamento da família'),
+            ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              context,
+              _Opcoes(_conta, _paraQuem, _data, _descricao.text, _conta.daFamilia ? false : _daFamilia),
+            ),
+            child: const Text('Usar estas opções'),
+          ),
+        ]),
+      ),
+    );
+  }
+}
