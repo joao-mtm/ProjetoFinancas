@@ -31,7 +31,7 @@ jobs:
       - name: Testes do banco
         run: |
           set -o pipefail
-          npm test 2>&1 | tee saida.log || { grep -iE "error|wrong|fail|exception|could not|not ok" saida.log | tail -n 8 | while IFS= read -r l; do echo "::error title=Falhou::$l"; done; exit 1; }
+          npm test 2>&1 | tee saida.log || { { sed -n "/What went wrong/,/Try:/p" saida.log | head -n 12; grep -iE "not ok|error" saida.log | tail -n 4; } | while IFS= read -r l; do echo "::error title=Falhou::$l"; done; exit 1; }
 
   app:
     name: App (análise, testes e site)
@@ -98,7 +98,7 @@ jobs:
       - name: Build do APK
         run: |
           set -o pipefail
-          flutter build apk --release --dart-define-from-file=env.json 2>&1 | tee saida.log || { grep -iE "error|wrong|fail|exception|could not|not ok" saida.log | tail -n 8 | while IFS= read -r l; do echo "::error title=Falhou::$l"; done; exit 1; }
+          flutter build apk --release --dart-define-from-file=env.json 2>&1 | tee saida.log || { { sed -n "/What went wrong/,/Try:/p" saida.log | head -n 12; grep -iE "not ok|error" saida.log | tail -n 4; } | while IFS= read -r l; do echo "::error title=Falhou::$l"; done; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: financas-familia-apk
