@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "br.com.familia.financas_familia"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications e outras bibliotecas pedem o SDK 37
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
