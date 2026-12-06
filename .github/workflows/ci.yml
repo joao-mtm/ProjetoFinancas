@@ -21,20 +21,23 @@ jobs:
       run:
         working-directory: supabase
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: supabase/package-lock.json
       - run: npm ci
-      - run: npm test
+      - name: Testes do banco
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee saida.log || { grep -iE "error|wrong|fail|exception|could not|not ok" saida.log | tail -n 8 | while IFS= read -r l; do echo "::error title=Falhou::$l"; done; exit 1; }
 
   app:
     name: App (análise, testes e site)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.50.2
@@ -76,8 +79,8 @@ jobs:
     needs: [app]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -92,7 +95,10 @@ jobs:
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
         run: |
           printf '{"SUPABASE_URL":"%s","SUPABASE_ANON_KEY":"%s"}' "$SUPABASE_URL" "$SUPABASE_ANON_KEY" > env.json
-      - run: flutter build apk --release --dart-define-from-file=env.json
+      - name: Build do APK
+        run: |
+          set -o pipefail
+          flutter build apk --release --dart-define-from-file=env.json 2>&1 | tee saida.log || { grep -iE "error|wrong|fail|exception|could not|not ok" saida.log | tail -n 8 | while IFS= read -r l; do echo "::error title=Falhou::$l"; done; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: financas-familia-apk
