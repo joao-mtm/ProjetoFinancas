@@ -37,8 +37,9 @@ test('cartão: compra entra na fatura e o pagamento libera o limite', async ({ p
   await digitarValor(page, '12000');
   await tocar(page, /^Conta da casa ·/); // abre "Mais opções"
   await verTexto(page, 'Mais opções');
-  await tocar(page, /^Conta da casa$/); // a lista de contas
-  await tocar(page, /^Nubank$/);
+  // A lista de contas: o nome acessível junta o rótulo "Conta" e o valor; o resumo "Conta da casa · …" fica de fora
+  await tocar(page, /Conta da casa(?!\s*·)/);
+  await tocar(page, /^\s*Nubank\s*$/);
   await tocar(page, /^Usar estas opções$/);
   await verTexto(page, 'Entra na fatura de');
   await foto(page, 'cartao-lancar');
