@@ -83,6 +83,11 @@ class Conta {
   final Visibilidade visivelPara;
   final bool arquivada;
 
+  /// Cartão: dias de fechamento e vencimento da fatura, e limite
+  final int? diaFechamento;
+  final int? diaVencimento;
+  final int? limite;
+
   const Conta({
     required this.id,
     required this.familiaId,
@@ -92,9 +97,17 @@ class Conta {
     required this.saldoInicial,
     required this.visivelPara,
     this.arquivada = false,
+    this.diaFechamento,
+    this.diaVencimento,
+    this.limite,
   });
 
   bool get daFamilia => donoId == null;
+
+  bool get cartao => tipo == TipoConta.cartao;
+
+  /// Cartão com fechamento e vencimento: já dá para montar as faturas
+  bool get temFatura => cartao && diaFechamento != null && diaVencimento != null;
 
   factory Conta.fromJson(Map<String, dynamic> j) => Conta(
         id: j['id'],
@@ -105,6 +118,9 @@ class Conta {
         saldoInicial: _int(j['saldo_inicial_centavos']),
         visivelPara: _enum(Visibilidade.values, j['visivel_para']),
         arquivada: j['arquivada'] ?? false,
+        diaFechamento: j['dia_fechamento'] == null ? null : _int(j['dia_fechamento']),
+        diaVencimento: j['dia_vencimento'] == null ? null : _int(j['dia_vencimento']),
+        limite: j['limite_centavos'] == null ? null : _int(j['limite_centavos']),
       );
 }
 
@@ -166,6 +182,10 @@ class Transacao {
   /// Gerado por um gasto fixo
   final String? recorrenteId;
 
+  /// Cartão: fatura em que a compra entra, ou a fatura que o pagamento quita.
+  /// Na compra quem decide é o banco; no pagamento, o app.
+  final Mes? fatura;
+
   /// true enquanto está só na fila do celular
   final bool pendente;
 
@@ -187,6 +207,7 @@ class Transacao {
     this.parcelaNum,
     this.parcelaTotal,
     this.recorrenteId,
+    this.fatura,
     this.pendente = false,
   });
 
@@ -231,6 +252,7 @@ class Transacao {
         parcelaNum: j['parcela_num'] == null ? null : _int(j['parcela_num']),
         parcelaTotal: j['parcela_total'] == null ? null : _int(j['parcela_total']),
         recorrenteId: j['recorrente_id'],
+        fatura: j['fatura'] == null ? null : Mes.de(lerDataIso(j['fatura'])),
         pendente: pendente,
       );
 
@@ -250,6 +272,7 @@ class Transacao {
         if (parcelaNum != null) 'parcela_num': parcelaNum,
         if (parcelaTotal != null) 'parcela_total': parcelaTotal,
         if (recorrenteId != null) 'recorrente_id': recorrenteId,
+        if (fatura != null) 'fatura': fatura!.isoInicio,
       };
 }
 

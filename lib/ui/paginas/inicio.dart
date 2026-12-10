@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/dinheiro.dart';
+import '../../core/fatura.dart';
 import '../../core/filtro.dart';
 import '../../core/mes.dart';
 import '../../core/orcamento.dart';
@@ -10,6 +11,7 @@ import '../componentes.dart';
 import '../escopo.dart';
 import '../tema.dart';
 import 'editar_lancamento.dart';
+import 'fatura.dart';
 
 /// O painel: quanto ainda dá para gastar no mês.
 class PaginaInicio extends StatelessWidget {
@@ -83,6 +85,9 @@ class PaginaInicio extends StatelessWidget {
             _LinhaSaldo(saldo: estado.saldoNaVisao, entrou: estado.receitaNaVisao),
             if (estado.comprometido > 0 && estado.mes.compareTo(Mes.atual()) == 0)
               _LinhaComprometido(total: estado.comprometido, proximoMes: estado.comprometidoProximoMes),
+
+            // Faturas dependem do dia de hoje: só no mês atual
+            if (estado.mes == Mes.atual()) const _SecaoCartoes(),
 
             _AvisosDaFila(),
             if (estado.recorrentesParaLancar.isNotEmpty) _GastosFixosDoMes(),
@@ -460,6 +465,86 @@ class _FolhaGastosFixosState extends State<_FolhaGastosFixos> {
             ),
           ),
         ]),
+      ),
+    );
+  }
+}
+
+/// Cartões: a fatura que importa em cada um. Fechada perto de vencer fica vermelha e sobe.
+class _SecaoCartoes extends StatelessWidget {
+  const _SecaoCartoes();
+
+  @override
+  Widget build(BuildContext context) {
+    final estado = Escopo.de(context);
+    final hoje = DateTime.now();
+    final lista = estado.faturasEmDestaque(hoje: hoje);
+    if (lista.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const TituloSecao('Cartões'),
+      for (final (cartao, f) in lista) _CartaoFatura(cartao: cartao, fatura: f, hoje: hoje),
+    ]);
+  }
+}
+
+class _CartaoFatura extends StatelessWidget {
+  const _CartaoFatura({required this.cartao, required this.fatura, required this.hoje});
+
+  final Conta cartao;
+  final Fatura fatura;
+  final DateTime hoje;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Cores.de(context);
+    final estado = Escopo.de(context);
+    final urgente = fatura.urgente(hoje);
+    final cor = urgente ? c.vermelho : c.caneta;
+    final aberta = fatura.situacao(hoje) == SituacaoFatura.aberta;
+    final saldo = estado.saldoDe(cartao);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 6, 20, 2),
+      child: Semantics(
+        button: true,
+        label: 'Fatura do ${cartao.nome}',
+        child: InkWell(
+          onTap: () => abrirFatura(context, cartao, mes: fatura.mes),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: cor, width: 3)),
+              color: cor.withValues(alpha: .06),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Text(cartao.nome, style: Texto.corpoForte.copyWith(color: c.tinta))),
+                ChipFatura(fatura: fatura, hoje: hoje, curto: true),
+              ]),
+              const SizedBox(height: 4),
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(
+                  child: Text(
+                    'fatura de ${rotuloFatura(fatura.mes, hoje: hoje)} · '
+                    '${aberta ? 'fecha ${diaMes(fatura.fecha)}' : 'vence ${diaMes(fatura.vence)}'}',
+                    style: Texto.detalhe.copyWith(color: c.lapis),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(formatarReais(aberta ? fatura.total : fatura.falta),
+                    style: Texto.titulo.copyWith(color: c.tinta, fontSize: 22)),
+              ]),
+              if (aberta && cartao.limite != null) ...[
+                const SizedBox(height: 10),
+                MarcaTexto(gasto: limiteUsado(saldo), limite: cartao.limite, altura: 12),
+                const SizedBox(height: 6),
+                Text(
+                  'limite livre ${formatarReais(limiteLivre(cartao.limite!, saldo))} de ${formatarReais(cartao.limite!)}',
+                  style: Texto.detalhe.copyWith(color: c.lapis),
+                ),
+              ],
+            ]),
+          ),
+        ),
       ),
     );
   }

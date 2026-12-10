@@ -17,11 +17,15 @@ class PreferenciasAparelho {
   final int minuto;
   final bool biometriaLigada;
 
+  /// Aviso na véspera do vencimento das faturas do cartão
+  final bool avisoFaturaLigado;
+
   const PreferenciasAparelho({
     this.lembreteLigado = false,
     this.hora = 21,
     this.minuto = 0,
     this.biometriaLigada = false,
+    this.avisoFaturaLigado = false,
   });
 
   static Future<PreferenciasAparelho> ler() async {
@@ -31,6 +35,7 @@ class PreferenciasAparelho {
       hora: p.getInt('lembrete_hora') ?? 21,
       minuto: p.getInt('lembrete_minuto') ?? 0,
       biometriaLigada: p.getBool('biometria_ligada') ?? false,
+      avisoFaturaLigado: p.getBool('aviso_fatura_ligado') ?? false,
     );
   }
 
@@ -40,40 +45,54 @@ class PreferenciasAparelho {
     await p.setInt('lembrete_hora', hora);
     await p.setInt('lembrete_minuto', minuto);
     await p.setBool('biometria_ligada', biometriaLigada);
+    await p.setBool('aviso_fatura_ligado', avisoFaturaLigado);
   }
 
-  PreferenciasAparelho copiar({bool? lembreteLigado, int? hora, int? minuto, bool? biometriaLigada}) =>
+  PreferenciasAparelho copiar({
+    bool? lembreteLigado,
+    int? hora,
+    int? minuto,
+    bool? biometriaLigada,
+    bool? avisoFaturaLigado,
+  }) =>
       PreferenciasAparelho(
         lembreteLigado: lembreteLigado ?? this.lembreteLigado,
         hora: hora ?? this.hora,
         minuto: minuto ?? this.minuto,
         biometriaLigada: biometriaLigada ?? this.biometriaLigada,
+        avisoFaturaLigado: avisoFaturaLigado ?? this.avisoFaturaLigado,
       );
+}
+
+// Um plugin para o app todo: lembrete diário e avisos de fatura
+final _plugin = FlutterLocalNotificationsPlugin();
+bool _pronto = false;
+
+Future<void> _preparar() async {
+  if (_pronto) return;
+  tzdata.initializeTimeZones();
+  final local = await FlutterTimezone.getLocalTimezone();
+  tz.setLocalLocation(tz.getLocation(local.identifier));
+  await _plugin.initialize(
+    settings: const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')),
+  );
+  _pronto = true;
+}
+
+/// Pede a permissão de notificação. Devolve false se a pessoa negou.
+Future<bool> _pedirPermissao() async {
+  final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+  return await android?.requestNotificationsPermission() ?? false;
 }
 
 class Lembrete {
   static const _id = 1;
-  final _plugin = FlutterLocalNotificationsPlugin();
-  bool _pronto = false;
-
-  Future<void> _preparar() async {
-    if (_pronto) return;
-    tzdata.initializeTimeZones();
-    final local = await FlutterTimezone.getLocalTimezone();
-    tz.setLocalLocation(tz.getLocation(local.identifier));
-    await _plugin.initialize(
-      settings: const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')),
-    );
-    _pronto = true;
-  }
 
   /// Agenda todo dia no horário. Devolve false se a pessoa negou a permissão.
   Future<bool> agendar(int hora, int minuto) async {
     if (!ehAndroid) return false;
     await _preparar();
-    final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-    final permitido = await android?.requestNotificationsPermission() ?? false;
-    if (!permitido) return false;
+    if (!await _pedirPermissao()) return false;
 
     await _plugin.cancel(id: _id);
     final agora = tz.TZDateTime.now(tz.local);
@@ -102,6 +121,58 @@ class Lembrete {
     if (!ehAndroid) return;
     await _preparar();
     await _plugin.cancel(id: _id);
+  }
+}
+
+/// Fatura que precisa de aviso: nome do cartão, dia do vencimento e quanto falta.
+typedef FaturaParaAvisar = ({String cartao, DateTime vence, int falta, String mes});
+
+/// Avisa na véspera do vencimento de cada fatura com valor a pagar, às 9h.
+/// É reagendado a cada recarga dos dados, então acompanha compras e pagamentos.
+class AvisoFaturas {
+  static const _primeiroId = 100;
+  static const _maximo = 40;
+
+  /// Pede a permissão. Devolve false se a pessoa negou.
+  Future<bool> ligar() async {
+    if (!ehAndroid) return false;
+    await _preparar();
+    return _pedirPermissao();
+  }
+
+  Future<void> cancelar() async {
+    if (!ehAndroid) return;
+    await _preparar();
+    for (var i = 0; i < _maximo; i++) {
+      await _plugin.cancel(id: _primeiroId + i);
+    }
+  }
+
+  Future<void> agendar(List<FaturaParaAvisar> faturas, String Function(int) formatar) async {
+    if (!ehAndroid) return;
+    await cancelar();
+    final agora = tz.TZDateTime.now(tz.local);
+    var id = _primeiroId;
+    for (final f in faturas) {
+      if (f.falta <= 0 || id >= _primeiroId + _maximo) continue;
+      final vespera = f.vence.subtract(const Duration(days: 1));
+      final quando = tz.TZDateTime(tz.local, vespera.year, vespera.month, vespera.day, 9);
+      if (!quando.isAfter(agora)) continue;
+      await _plugin.zonedSchedule(
+        id: id++,
+        scheduledDate: quando,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'vencimento_fatura',
+            'Vencimento da fatura',
+            channelDescription: 'Aviso na véspera do vencimento da fatura do cartão',
+          ),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        title: 'Fatura do ${f.cartao} vence amanhã',
+        body: 'Fatura de ${f.mes}: faltam ${formatar(f.falta)} para pagar.',
+      );
+    }
   }
 }
 

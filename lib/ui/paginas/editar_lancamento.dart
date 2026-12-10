@@ -56,6 +56,8 @@ class _PaginaEditarLancamentoState extends State<PaginaEditarLancamento> {
         parcelaNum: widget.t.parcelaNum,
         parcelaTotal: widget.t.parcelaTotal,
         recorrenteId: widget.t.recorrenteId,
+        // Pagamento de fatura ainda na fila: não perde a fatura ao editar
+        fatura: widget.t.fatura,
       );
 
   Future<void> _salvar() async {

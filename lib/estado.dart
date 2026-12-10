@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/fatura.dart';
 import 'core/fila_offline.dart';
 import 'core/filtro.dart';
 import 'core/mes.dart';
@@ -52,6 +53,12 @@ class EstadoApp extends ChangeNotifier {
 
   /// Lançamentos dos meses que ainda não chegaram (parcelas do cartão)
   List<Transacao> futuros = [];
+
+  /// Compras com fatura e transferências (pagamentos de fatura), de todo o histórico
+  List<Transacao> deFaturas = [];
+
+  /// Chamado depois de cada recarga (agenda os avisos de vencimento no Android).
+  void Function(EstadoApp)? aoRecarregar;
 
   Mes mes = Mes.atual();
   Visao visao = Visao.familia;
@@ -127,6 +134,7 @@ class EstadoApp extends ChangeNotifier {
     orcamento = [];
     recorrentes = [];
     futuros = [];
+    deFaturas = [];
   }
 
   /// Busca tudo da família e do mês escolhido.
@@ -145,6 +153,7 @@ class EstadoApp extends ChangeNotifier {
         repo.resumoOrcamento(f, mes),
         repo.recorrentes(f),
         repo.futuros(f, Mes.atual().seguinte.inicio),
+        repo.lancamentosDeFaturas(f),
       ]);
       familia = r[0] as Familia;
       membros = r[1] as List<Membro>;
@@ -156,6 +165,7 @@ class EstadoApp extends ChangeNotifier {
       orcamento = r[6] as List<LinhaOrcamento>;
       recorrentes = r[7] as List<Recorrente>;
       futuros = r[8] as List<Transacao>;
+      deFaturas = r[9] as List<Transacao>;
       erro = null;
     } on ErroApp catch (e) {
       erro = e.mensagem;
@@ -163,6 +173,7 @@ class EstadoApp extends ChangeNotifier {
       atualizando = false;
       notifyListeners();
     }
+    aoRecarregar?.call(this);
   }
 
   Future<void> mudarMes(Mes m) async {
@@ -250,6 +261,48 @@ class EstadoApp extends ChangeNotifier {
   }
 
   List<Conta> get contasParaLancarAgora => eu == null ? [] : contasParaLancar(contas, eu!);
+
+  // ---- Cartões e faturas -------------------------------------------------
+
+  /// Tudo que está na fila do celular, de qualquer mês.
+  List<Transacao> get _todosPendentes {
+    final noServidor = {...transacoes.map((t) => t.id), ...deFaturas.map((t) => t.id)};
+    return fila.pendentes
+        .map((i) => Transacao.fromJson({...i.dados, 'familia_id': eu?.familiaId, 'autor_id': eu?.id}, pendente: true))
+        .where((t) => !noServidor.contains(t.id))
+        .toList();
+  }
+
+  /// Faturas do cartão, da mais antiga para a mais nova (inclui o que está na fila).
+  List<Fatura> faturasDe(Conta cartao, {DateTime? hoje}) =>
+      faturasDoCartao(cartao, [...deFaturas, ..._todosPendentes], hoje ?? DateTime.now());
+
+  /// Cartões da visão atual que não estão arquivados.
+  List<Conta> get cartoesNaVisao => contasNaVisao.where((c) => c.cartao).toList();
+
+  /// Para o Início: a fatura que importa em cada cartão, urgentes primeiro.
+  /// Cartão sem compras e sem nada a pagar não aparece.
+  List<(Conta, Fatura)> faturasEmDestaque({DateTime? hoje}) {
+    final h = hoje ?? DateTime.now();
+    final lista = <(Conta, Fatura)>[];
+    for (final c in cartoesNaVisao.where((c) => c.temFatura)) {
+      final f = faturaEmDestaque(faturasDe(c, hoje: h), h);
+      if (f != null && (f.total > 0 || f.falta > 0)) lista.add((c, f));
+    }
+    lista.sort((a, b) {
+      final ua = a.$2.urgente(h), ub = b.$2.urgente(h);
+      if (ua != ub) return ua ? -1 : 1;
+      return a.$2.vence.compareTo(b.$2.vence);
+    });
+    return lista;
+  }
+
+  /// Fatura que um pagamento para este cartão quita (a fechada sem pagar, senão a aberta).
+  Mes? faturaParaPagar(Conta cartao) {
+    if (!cartao.temFatura) return null;
+    final h = DateTime.now();
+    return faturaEmDestaque(faturasDe(cartao, hoje: h), h)?.mes;
+  }
 
   String nomeDe(String? membroId) => membroId == null ? 'Casa' : (membrosPorId[membroId]?.apelido ?? 'Ex-membro');
 

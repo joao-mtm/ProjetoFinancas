@@ -21,13 +21,28 @@ Feito em Flutter (Dart). O banco fica em `supabase/`.
 - Ajuste de saldo quando o app não bate com o banco.
 - Só no Android: lembrete diário às 21h e desbloqueio com a digital.
 
+## Cartão de crédito
+
+- Ao criar um cartão, informe o dia em que a fatura fecha, o dia em que vence e, se quiser, o limite.
+- A fatura leva o nome do mês em que vence, como nos bancos. Com fechamento no dia 28 e vencimento no dia 5, compras de 29/nov a 28/dez são a "fatura de janeiro". Parcelas caem uma em cada fatura.
+- O orçamento do mês continua contando pela data da compra.
+- Na tela de lançar, uma faixa amarela mostra em qual fatura a compra vai entrar.
+- O Início mostra a fatura de cada cartão. A que já fechou e vence em até 5 dias fica em vermelho e sobe para o topo.
+- **Pagar fatura** (total ou parte) vira uma transferência da conta corrente para o cartão, então não conta de novo como gasto.
+- O limite livre desconta tudo o que ainda falta pagar, inclusive as parcelas futuras.
+- Mudar os dias do cartão vale para as compras seguintes. As que já foram lançadas continuam na fatura onde estavam.
+- Toque numa conta em **Ajustes** para mudar o nome, os dias e o limite, ajustar o saldo ou arquivar. Cartão com dívida não pode ser arquivado.
+- Só no Android: aviso às 9h da véspera do vencimento, ligado em **Ajustes**.
+
 ## Como colocar para funcionar
 
 ### 1. Criar o banco no Supabase
 
 1. Crie uma conta em [supabase.com](https://supabase.com) e um projeto novo (plano Free).
-2. Abra **SQL Editor**, cole todo o conteúdo de `supabase/migrations/20261205000000_mvp.sql` e rode.
+2. Abra **SQL Editor** e rode, um de cada vez e nesta ordem, os arquivos de `supabase/migrations/`:
+   `20261205000000_mvp.sql`, `20261206000000_bloco2.sql` e `20261210000000_cartao.sql`.
    Quem usa a Supabase CLI pode rodar `supabase link` e depois `supabase db push`.
+   Ao atualizar o app, rode só os arquivos novos, antes de instalar a versão nova.
 3. Em **Authentication → Sign In / Providers → Email**, desligue **Confirm email**. Assim a família entra sem precisar confirmar o e-mail.
    Antes de abrir o app para outras pessoas, ligue de novo e configure o envio de e-mails.
 4. Em **Project Settings → API**, copie a **Project URL** e a chave **publishable** (nos projetos antigos ela se chama **anon public**). Essa chave pode ficar no app: quem protege os dados são as regras do banco.
@@ -62,7 +77,7 @@ A cada push nas branches `main` e `mvp`, o workflow `.github/workflows/ci.yml`:
 
 1. testa as regras de acesso do banco com PGlite (`supabase/tests`);
 2. roda `flutter analyze` e `flutter test`;
-3. roda o teste e2e: sobe um Supabase local descartável, compila o site e usa o Playwright num celular simulado (cadastro, família, lançamento em dois toques, orçamento, convite e lançamento sem internet);
+3. roda o teste e2e: sobe um Supabase local descartável, compila o site e usa o Playwright num celular simulado (cadastro, família, lançamento em dois toques, orçamento, convite, lançamento sem internet e cartão com fatura e pagamento);
 4. gera a versão web e publica no GitHub Pages;
 5. gera o APK do Android e deixa para baixar na página da execução, em **Artifacts**.
 
@@ -94,7 +109,7 @@ flutter test
 
 | Pasta | O que tem |
 |---|---|
-| `lib/core` | Regras sem tela: dinheiro em centavos, mês, orçamento, filtro Eu/Família, fila offline |
+| `lib/core` | Regras sem tela: dinheiro em centavos, mês, orçamento, fatura do cartão, filtro Eu/Família, fila offline |
 | `lib/data` | Modelos e o repositório que conversa com o Supabase |
 | `lib/estado.dart` | Estado do app: login, família escolhida e dados do mês |
 | `lib/servicos` | Lembrete diário e biometria (Android) |

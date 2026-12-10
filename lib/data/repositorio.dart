@@ -151,17 +151,45 @@ class Repositorio {
     required TipoConta tipo,
     required String nome,
     required Visibilidade visivelPara,
+    int? diaFechamento,
+    int? diaVencimento,
+    int? limite,
   }) =>
+      // Sem .select(): a regra de leitura da conta ainda não enxerga a linha nova
       _chamar(() => _db.from('conta').insert({
             'familia_id': familiaId,
             'dono_id': donoId,
             'tipo': tipo.name,
             'nome': nome.trim(),
             'visivel_para': visivelPara.name,
+            if (tipo == TipoConta.cartao) ...{
+              'dia_fechamento': diaFechamento,
+              'dia_vencimento': diaVencimento,
+              'limite_centavos': limite,
+            },
           }));
 
-  Future<void> mudarVisibilidade(String contaId, Visibilidade v) =>
-      _chamar(() => _db.from('conta').update({'visivel_para': v.name}).eq('id', contaId));
+  /// Nome, quem vê e, no cartão, dias e limite.
+  Future<void> editarConta(
+    Conta conta, {
+    required String nome,
+    required Visibilidade visivelPara,
+    int? diaFechamento,
+    int? diaVencimento,
+    int? limite,
+  }) =>
+      _chamar(() => _db.from('conta').update({
+            'nome': nome.trim(),
+            'visivel_para': visivelPara.name,
+            if (conta.cartao) ...{
+              'dia_fechamento': diaFechamento,
+              'dia_vencimento': diaVencimento,
+              'limite_centavos': limite,
+            },
+          }).eq('id', conta.id));
+
+  Future<void> arquivarConta(String contaId, bool arquivar) =>
+      _chamar(() => _db.from('conta').update({'arquivada': arquivar}).eq('id', contaId));
 
   Future<int> ajustarSaldo(String contaId, int saldoReal) => _chamar(() async => ((await _db.rpc(
           'ajustar_saldo',
@@ -233,6 +261,22 @@ class Repositorio {
             .gte('data', dataIso(aPartirDe))
             .order('data', ascending: true);
         return r.map((j) => Transacao.fromJson(j)).toList();
+      });
+
+  /// Todas as compras com fatura e todas as transferências (onde estão os pagamentos
+  /// de fatura). Sem corte de data: os pagamentos são abatidos da fatura mais antiga
+  /// para a mais nova, então o histórico inteiro precisa estar aqui.
+  Future<List<Transacao>> lancamentosDeFaturas(String familiaId) => _chamar(() async {
+        final r = await Future.wait([
+          _db.from('transacao').select().eq('familia_id', familiaId).not('fatura', 'is', null),
+          _db.from('transacao').select().eq('familia_id', familiaId).eq('tipo', 'transferencia'),
+        ]);
+        final porId = <String, Transacao>{};
+        for (final j in [...r[0], ...r[1]]) {
+          final t = Transacao.fromJson(j);
+          porId[t.id] = t;
+        }
+        return porId.values.toList();
       });
 
   // ---- Gastos fixos -------------------------------------------------------

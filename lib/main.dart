@@ -4,6 +4,8 @@ import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/dinheiro.dart';
+import 'core/fatura.dart';
 import 'core/fila_offline.dart';
 import 'data/repositorio.dart';
 import 'estado.dart';
@@ -32,8 +34,30 @@ Future<void> main() async {
   await Supabase.initialize(url: _supabaseUrl, publishableKey: _supabaseChave);
   final estado = EstadoApp(Repositorio(Supabase.instance.client), FilaOffline(ArmazemPreferencias()));
   final preferencias = await PreferenciasAparelho.ler();
+  estado.aoRecarregar = _agendarAvisosDeFatura;
   unawaited(estado.iniciar());
   runApp(AppFinancas(estado: estado, preferencias: preferencias));
+}
+
+Future<void> _filaDeAvisos = Future.value();
+
+/// Depois de cada recarga: avisa na véspera de cada fatura a pagar (só Android, se ligado em Ajustes).
+/// Só cartões da casa e os meus. Uma recarga espera a anterior terminar de agendar.
+void _agendarAvisosDeFatura(EstadoApp estado) {
+  _filaDeAvisos = _filaDeAvisos.then((_) async {
+    try {
+      if (!ehAndroid || estado.eu == null || !(await PreferenciasAparelho.ler()).avisoFaturaLigado) return;
+      final agora = DateTime.now();
+      final eu = estado.eu!.id;
+      await AvisoFaturas().agendar([
+        for (final c in estado.contas.where((c) => c.temFatura && !c.arquivada && (c.daFamilia || c.donoId == eu)))
+          for (final f in estado.faturasDe(c, hoje: agora))
+            (cartao: c.nome, vence: f.vence, falta: f.falta, mes: rotuloFatura(f.mes, hoje: agora)),
+      ], formatarReais);
+    } catch (e) {
+      debugPrint('Aviso de fatura não agendado: $e');
+    }
+  });
 }
 
 class AppFinancas extends StatefulWidget {

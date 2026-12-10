@@ -21,6 +21,12 @@ class Mes implements Comparable<Mes> {
   Mes get anterior => mes == 1 ? Mes(ano - 1, 12) : Mes(ano, mes - 1);
   Mes get seguinte => mes == 12 ? Mes(ano + 1, 1) : Mes(ano, mes + 1);
 
+  /// [n] meses depois (ou antes, se negativo).
+  Mes mais(int n) {
+    final total = ano * 12 + (mes - 1) + n;
+    return Mes(total ~/ 12, total % 12 + 1);
+  }
+
   bool contem(DateTime d) => d.year == ano && d.month == mes;
 
   String get nome => nomesDosMeses[mes - 1];

@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/dinheiro.dart';
+import '../../core/fatura.dart';
 import '../../core/filtro.dart';
 import '../../core/mes.dart';
 import '../../core/parcelas.dart';
@@ -135,6 +136,11 @@ class _PaginaNovoLancamentoState extends State<PaginaNovoLancamento> {
     if (_salvando) return;
     setState(() => _salvando = true);
     final estado = Escopo.ler(context);
+    // Transferir para um cartão é pagar a fatura que importa agora
+    final fatura = destino.cartao ? estado.faturaParaPagar(destino) : null;
+    final descricao = _descricao.trim().isNotEmpty
+        ? _descricao.trim()
+        : (fatura == null ? null : 'Fatura de ${rotuloFatura(fatura)}');
     final t = Transacao(
       id: const Uuid().v4(),
       familiaId: estado.eu!.familiaId,
@@ -145,10 +151,11 @@ class _PaginaNovoLancamentoState extends State<PaginaNovoLancamento> {
       tipo: TipoTransacao.transferencia,
       valor: _teclado.centavos,
       data: DateTime(_data.year, _data.month, _data.day),
-      descricao: _descricao.trim().isEmpty ? null : _descricao.trim(),
+      descricao: descricao,
       daFamilia: false,
       versao: 1,
       contaDestinoId: destino.id,
+      fatura: fatura,
     );
     final enviado = await estado.lancar(t);
     _fechar(enviado
@@ -190,7 +197,10 @@ class _PaginaNovoLancamentoState extends State<PaginaNovoLancamento> {
     final c = Cores.de(context);
     final estado = Escopo.de(context);
     final categorias = estado.categorias.where((k) => k.receita == (_tipo == TipoTransacao.receita)).toList();
-    final destinos = estado.contasParaLancarAgora.where((k) => k.id != _conta.id).toList();
+    // Cartão não paga cartão: o banco recusa
+    final destinos = estado.contasParaLancarAgora
+        .where((k) => k.id != _conta.id && !(_conta.cartao && k.cartao))
+        .toList();
     final podeTransferir = estado.contasParaLancarAgora.length >= 2;
     final parcelado = _parcelas > 1 && _tipo == TipoTransacao.despesa;
     final resumo = [
@@ -244,6 +254,7 @@ class _PaginaNovoLancamentoState extends State<PaginaNovoLancamento> {
               icon: const Icon(Icons.tune, size: 18),
               label: Text(resumo, maxLines: 1, overflow: TextOverflow.ellipsis, style: Texto.detalheForte),
             ),
+            if (!_transferindo && _conta.temFatura) _FaixaFatura(conta: _conta, data: _data, parcelas: parcelado ? _parcelas : 1),
             const Divider(),
             if (_transferindo)
               Expanded(
@@ -489,6 +500,41 @@ class _FolhaOpcoesState extends State<_FolhaOpcoes> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Faixa amarela no cartão: em qual fatura a compra cai.
+class _FaixaFatura extends StatelessWidget {
+  const _FaixaFatura({required this.conta, required this.data, required this.parcelas});
+
+  final Conta conta;
+  final DateTime data;
+  final int parcelas;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Cores.de(context);
+    final fecha = conta.diaFechamento!, vence = conta.diaVencimento!;
+    final primeira = faturaDaCompra(data, fecha, vence);
+    final venceEm = diaMes(vencimentoDa(primeira, vence));
+    final texto = parcelas > 1
+        ? 'Parcelas de ${rotuloFatura(primeira)} a '
+            '${rotuloFatura(primeira.mais(parcelas - 1))}. '
+            'A 1ª vence em $venceEm.'
+        : 'Entra na fatura de ${rotuloFatura(primeira)}, que vence em $venceEm.';
+    return Container(
+      margin: const EdgeInsets.fromLTRB(20, 2, 20, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: c.marcaTexto.withValues(alpha: .35),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(children: [
+        Icon(Icons.credit_card, size: 18, color: c.tinta),
+        const SizedBox(width: 8),
+        Expanded(child: Text(texto, style: Texto.detalhe.copyWith(color: c.tinta))),
+      ]),
     );
   }
 }

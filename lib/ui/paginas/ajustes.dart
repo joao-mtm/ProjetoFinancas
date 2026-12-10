@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dinheiro.dart';
-import '../../core/filtro.dart';
 import '../../data/modelos.dart';
 import '../../data/repositorio.dart';
 import '../../estado.dart';
@@ -10,6 +9,7 @@ import '../componentes.dart';
 import '../escopo.dart';
 import '../tema.dart';
 import 'categorias.dart';
+import 'editar_conta.dart';
 import 'gastos_fixos.dart';
 
 /// Contas, lembrete, biometria e sair.
@@ -68,6 +68,21 @@ class _PaginaAjustesState extends State<PaginaAjustes> {
     if (_prefs.lembreteLigado) await _lembrete.agendar(h.hour, h.minute);
   }
 
+  Future<void> _mudarAvisoFatura(bool ligar) async {
+    final aviso = AvisoFaturas();
+    if (ligar) {
+      if (!await aviso.ligar()) {
+        if (mounted) avisar(context, 'Libere as notificações do app nas configurações do celular.');
+        return;
+      }
+    } else {
+      await aviso.cancelar();
+    }
+    await _gravar(_prefs.copiar(avisoFaturaLigado: ligar));
+    // Agenda já, sem esperar a próxima recarga
+    if (ligar && mounted) await Escopo.ler(context).recarregar();
+  }
+
   Future<void> _mudarBiometria(bool ligar) async {
     // Confirma que a pessoa consegue desbloquear antes de ligar
     if (ligar && !await _biometria.desbloquear()) return;
@@ -80,6 +95,7 @@ class _PaginaAjustesState extends State<PaginaAjustes> {
     final estado = Escopo.de(context);
     final eu = estado.eu!;
     final contas = estado.contas.where((k) => !k.arquivada).toList();
+    final arquivadas = estado.contas.where((k) => k.arquivada && podeEditarConta(k, eu)).toList();
     final hora = '${_prefs.hora.toString().padLeft(2, '0')}:${_prefs.minuto.toString().padLeft(2, '0')}';
 
     return Scaffold(
@@ -100,11 +116,27 @@ class _PaginaAjustesState extends State<PaginaAjustes> {
                 rotuloTipoConta(k.tipo),
                 k.daFamilia ? 'da casa' : 'de ${estado.nomeDe(k.donoId)}',
                 if (!k.daFamilia) rotuloVisibilidade(k.visivelPara).toLowerCase(),
+                if (k.cartao && !k.temFatura) 'sem dias da fatura',
               ].join(' · '),
               style: Texto.detalhe.copyWith(color: c.lapis),
             ),
             trailing: Text(formatarReais(estado.saldoDe(k)), style: Texto.corpoForte.copyWith(color: c.tinta)),
-            onTap: _podeMexer(k, eu) ? () => _abrirConta(context, estado, k) : null,
+            onTap: podeEditarConta(k, eu) || podeLancarNaConta(k, eu) ? () => abrirEditarConta(context, k) : null,
+          ),
+        if (arquivadas.isNotEmpty)
+          ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 20),
+            shape: const Border(),
+            title: Text('Arquivadas (${arquivadas.length})', style: Texto.corpo.copyWith(color: c.lapis)),
+            children: [
+              for (final k in arquivadas)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                  title: Text(k.nome, style: Texto.corpo.copyWith(color: c.lapis)),
+                  subtitle: Text(rotuloTipoConta(k.tipo), style: Texto.detalhe.copyWith(color: c.lapis)),
+                  onTap: () => abrirEditarConta(context, k),
+                ),
+            ],
           ),
         const TituloSecao('Organizar'),
         ListTile(
@@ -143,6 +175,14 @@ class _PaginaAjustesState extends State<PaginaAjustes> {
               trailing: Text(hora, style: Texto.corpoForte.copyWith(color: c.caneta)),
               onTap: _mudarHora,
             ),
+          if (estado.contas.any((k) => k.cartao))
+            SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              value: _prefs.avisoFaturaLigado,
+              onChanged: _mudarAvisoFatura,
+              title: const Text('Aviso de vencimento da fatura'),
+              subtitle: const Text('Avisa às 9h da véspera, se ainda faltar pagar'),
+            ),
           if (_temBiometria)
             SwitchListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
@@ -172,108 +212,6 @@ class _PaginaAjustesState extends State<PaginaAjustes> {
     );
   }
 
-  // Mesma regra de quem pode lançar na conta (pode_lancar_conta no banco)
-  bool _podeMexer(Conta k, Membro eu) => contasParaLancar([k], eu).isNotEmpty;
-
-  void _abrirConta(BuildContext context, EstadoApp estado, Conta k) {
-    final c = Cores.de(context);
-    final minha = k.donoId == estado.eu!.id;
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-            child: Text(k.nome, style: Texto.titulo.copyWith(color: c.tinta)),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text('Saldo no app: ${formatarReais(estado.saldoDe(k))}', style: Texto.corpo.copyWith(color: c.lapis)),
-          ),
-          ListTile(
-            leading: const Icon(Icons.tune),
-            title: const Text('Ajustar saldo'),
-            subtitle: const Text('Quando o saldo do banco não bate com o do app'),
-            onTap: () {
-              Navigator.pop(ctx);
-              _ajustarSaldo(context, estado, k);
-            },
-          ),
-          if (minha && k.tipo != TipoConta.mesada) ...[
-            const Divider(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-              child: Text('Quem vê esta conta', style: Texto.detalheForte.copyWith(color: c.lapis)),
-            ),
-            for (final v in Visibilidade.values)
-              ListTile(
-                leading: Icon(v == k.visivelPara ? Icons.radio_button_checked : Icons.radio_button_off,
-                    color: v == k.visivelPara ? c.caneta : c.lapis),
-                title: Text(rotuloVisibilidade(v)),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  try {
-                    await estado.repo.mudarVisibilidade(k.id, v);
-                    await estado.recarregar();
-                  } on ErroApp catch (e) {
-                    if (context.mounted) avisar(context, e.mensagem);
-                  }
-                },
-              ),
-          ],
-          const SizedBox(height: 12),
-        ]),
-      ),
-    );
-  }
-
-  Future<void> _ajustarSaldo(BuildContext context, EstadoApp estado, Conta k) async {
-    final valor = TextEditingController();
-    var negativo = false;
-    final r = await showDialog<int>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => AlertDialog(
-          title: const Text('Saldo real'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('Digite o saldo que aparece no banco hoje. O app lança a diferença como ajuste.',
-                style: Texto.detalhe.copyWith(color: Cores.de(ctx).lapis)),
-            const SizedBox(height: 12),
-            CampoValor(controller: valor, rotulo: 'Saldo de ${k.nome}', autofocus: true),
-            if (k.tipo == TipoConta.cartao || k.tipo == TipoConta.corrente)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: negativo,
-                onChanged: (v) => set(() => negativo = v ?? false),
-                title: const Text('Saldo negativo (devendo)'),
-              ),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Voltar')),
-            TextButton(
-              onPressed: () {
-                final v = centavosDoTexto(valor.text);
-                Navigator.pop(ctx, negativo ? -v : v);
-              },
-              child: const Text('Ajustar'),
-            ),
-          ],
-        ),
-      ),
-    );
-    valor.dispose();
-    if (r == null) return;
-    try {
-      final diferenca = await estado.repo.ajustarSaldo(k.id, r);
-      await estado.recarregar();
-      if (!context.mounted) return;
-      avisar(context, diferenca == 0 ? 'O saldo já estava certo.' : 'Saldo ajustado em ${formatarReais(diferenca)}.');
-    } on ErroApp catch (e) {
-      if (context.mounted) avisar(context, e.mensagem);
-    }
-  }
-
   Future<void> _novaConta(BuildContext context, EstadoApp estado) async {
     final criado = await showDialog<bool>(context: context, builder: (_) => _DialogoNovaConta(estado: estado));
     if (criado == true && context.mounted) avisar(context, 'Conta criada.');
@@ -291,6 +229,9 @@ class _DialogoNovaConta extends StatefulWidget {
 
 class _DialogoNovaContaState extends State<_DialogoNovaConta> {
   final _nome = TextEditingController();
+  final _limite = TextEditingController();
+  final _fecha = TextEditingController();
+  final _vence = TextEditingController();
   TipoConta _tipo = TipoConta.corrente;
   bool _daCasa = false;
   Visibilidade _quemVe = Visibilidade.familia;
@@ -300,6 +241,9 @@ class _DialogoNovaContaState extends State<_DialogoNovaConta> {
   @override
   void dispose() {
     _nome.dispose();
+    _limite.dispose();
+    _fecha.dispose();
+    _vence.dispose();
     super.dispose();
   }
 
@@ -308,8 +252,16 @@ class _DialogoNovaContaState extends State<_DialogoNovaConta> {
       setState(() => _erro = 'Dê um nome para a conta.');
       return;
     }
+    if (_tipo == TipoConta.cartao) {
+      final e = CamposCartao.validar(_fecha, _vence);
+      if (e != null) {
+        setState(() => _erro = e);
+        return;
+      }
+    }
     setState(() => _salvando = true);
     final e = widget.estado;
+    final limite = centavosDoTexto(_limite.text);
     try {
       await e.repo.criarConta(
         familiaId: e.eu!.familiaId,
@@ -317,6 +269,9 @@ class _DialogoNovaContaState extends State<_DialogoNovaConta> {
         tipo: _tipo,
         nome: _nome.text,
         visivelPara: _daCasa ? Visibilidade.familia : _quemVe,
+        diaFechamento: CamposCartao.diaDe(_fecha),
+        diaVencimento: CamposCartao.diaDe(_vence),
+        limite: limite > 0 ? limite : null,
       );
       await e.recarregar();
       if (mounted) Navigator.pop(context, true);
@@ -333,33 +288,42 @@ class _DialogoNovaContaState extends State<_DialogoNovaConta> {
   @override
   Widget build(BuildContext context) {
     final c = Cores.de(context);
+    final cartao = _tipo == TipoConta.cartao;
     return AlertDialog(
       title: const Text('Nova conta'),
       content: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Tipo', style: Texto.detalheForte.copyWith(color: c.lapis)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final t in TipoConta.values.where((t) => t != TipoConta.mesada))
+              ChoiceChip(
+                label: Text(_rotuloCurto(t)),
+                selected: _tipo == t,
+                onSelected: (_) => setState(() => _tipo = t),
+              ),
+          ]),
+          const SizedBox(height: 14),
           TextField(
             controller: _nome,
             autofocus: true,
             textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'Nome', hintText: 'Nubank, Itaú, Cofrinho'),
+            decoration: InputDecoration(
+              labelText: 'Nome',
+              hintText: cartao ? 'Nubank, Itaú Visa' : 'Itaú, Cofrinho',
+            ),
           ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<TipoConta>(
-            initialValue: _tipo,
-            decoration: const InputDecoration(labelText: 'Tipo'),
-            items: [
-              for (final t in TipoConta.values.where((t) => t != TipoConta.mesada))
-                DropdownMenuItem(value: t, child: Text(rotuloTipoConta(t))),
-            ],
-            onChanged: (t) => setState(() => _tipo = t!),
-          ),
+          if (cartao) ...[
+            const SizedBox(height: 12),
+            CamposCartao(limite: _limite, fecha: _fecha, vence: _vence),
+          ],
           if (widget.estado.eu!.admin)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _daCasa,
               onChanged: (v) => setState(() => _daCasa = v),
-              title: const Text('Conta da casa'),
-              subtitle: const Text('Todos os adultos lançam nela'),
+              title: Text(cartao ? 'Cartão da casa' : 'Conta da casa'),
+              subtitle: Text(cartao ? 'Todos os adultos lançam nele' : 'Todos os adultos lançam nela'),
             ),
           if (!_daCasa)
             DropdownButtonFormField<Visibilidade>(
@@ -380,4 +344,10 @@ class _DialogoNovaContaState extends State<_DialogoNovaConta> {
       ],
     );
   }
+
+  String _rotuloCurto(TipoConta t) => switch (t) {
+        TipoConta.corrente => 'Corrente',
+        TipoConta.cartao => 'Cartão',
+        _ => rotuloTipoConta(t),
+      };
 }
