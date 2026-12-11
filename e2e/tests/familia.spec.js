@@ -45,7 +45,7 @@ test('família do cadastro ao orçamento', async ({ browser }) => {
   await foto(pa, 'inicio-com-gasto');
 
   // ---- Define o limite de Mercado: R$ 100,00 ----------------------------
-  await tocar(pa, /^Orçamento/);
+  await tocar(pa, /^Relatórios/);
   await verTexto(pa, 'Nenhum limite');
   await foto(pa, 'orcamento-vazio');
   await tocar(pa, /^Mercado/);

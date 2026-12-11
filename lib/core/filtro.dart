@@ -23,16 +23,38 @@ bool naVisao(
   required Map<String, Conta> contas,
   required Map<String, Membro> membros,
   required String meuMembroId,
+}) =>
+    naVisaoDe(
+      contaId: t.contaId,
+      contaDestinoId: t.contaDestinoId,
+      paraQuemId: t.paraQuemId,
+      daFamilia: t.daFamilia,
+      visao: visao,
+      contas: contas,
+      membros: membros,
+      meuMembroId: meuMembroId,
+    );
+
+/// A mesma regra de [naVisao], pelos campos (serve também para os totais dos relatórios).
+bool naVisaoDe({
+  required String contaId,
+  String? contaDestinoId,
+  String? paraQuemId,
+  required bool daFamilia,
+  required Visao visao,
+  required Map<String, Conta> contas,
+  required Map<String, Membro> membros,
+  required String meuMembroId,
 }) {
-  final conta = contas[t.contaId];
-  final destino = t.contaDestinoId == null ? null : contas[t.contaDestinoId];
+  final conta = contas[contaId];
+  final destino = contaDestinoId == null ? null : contas[contaDestinoId];
   switch (visao) {
     case Visao.eu:
       return (conta != null && contaMinha(conta, meuMembroId)) ||
           (destino != null && contaMinha(destino, meuMembroId)) ||
-          t.paraQuemId == meuMembroId;
+          paraQuemId == meuMembroId;
     case Visao.familia:
-      return conta == null || contaDaFamilia(conta, membros) || t.daFamilia ||
+      return conta == null || contaDaFamilia(conta, membros) || daFamilia ||
           (destino != null && contaDaFamilia(destino, membros));
   }
 }

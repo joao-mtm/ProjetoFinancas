@@ -62,6 +62,9 @@ class EstadoApp extends ChangeNotifier {
 
   Mes mes = Mes.atual();
   Visao visao = Visao.familia;
+
+  /// Muda a cada recarga que deu certo (telas que buscam por conta própria sabem quando buscar de novo).
+  int versao = 0;
   bool atualizando = false;
 
   StreamSubscription<AuthState>? _login;
@@ -166,6 +169,7 @@ class EstadoApp extends ChangeNotifier {
       recorrentes = r[7] as List<Recorrente>;
       futuros = r[8] as List<Transacao>;
       deFaturas = r[9] as List<Transacao>;
+      versao++;
       erro = null;
     } on ErroApp catch (e) {
       erro = e.mensagem;

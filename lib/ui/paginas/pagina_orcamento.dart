@@ -9,8 +9,9 @@ import '../escopo.dart';
 import '../tema.dart';
 
 /// Limite por categoria no mês. Administradores definem; os outros acompanham.
-class PaginaOrcamento extends StatelessWidget {
-  const PaginaOrcamento({super.key});
+/// Fica dentro da aba Relatórios (o mês é escolhido na barra de cima de lá).
+class CorpoOrcamento extends StatelessWidget {
+  const CorpoOrcamento({super.key});
 
   Future<void> _definir(BuildContext context, Categoria cat, int? atual) async {
     final estado = Escopo.ler(context);
@@ -69,12 +70,7 @@ class PaginaOrcamento extends StatelessWidget {
         return fb.compareTo(fa);
       });
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Orçamento'),
-        actions: [SeletorMes(mes: estado.mes, onMudar: estado.mudarMes)],
-      ),
-      body: RefreshIndicator(
+    return RefreshIndicator(
         onRefresh: estado.recarregar,
         child: ListView(children: [
           Padding(
@@ -111,7 +107,6 @@ class PaginaOrcamento extends StatelessWidget {
             ),
           const SizedBox(height: 120),
         ]),
-      ),
     );
   }
 }

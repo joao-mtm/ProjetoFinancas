@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/fila_offline.dart';
 import '../core/mes.dart';
 import '../core/orcamento.dart';
+import '../core/relatorio.dart';
 import 'modelos.dart';
 
 /// Erro com texto pronto para mostrar na tela.
@@ -356,6 +357,38 @@ class Repositorio {
                   gasto: (l['gasto_centavos'] as num).toInt(),
                 ))
             .toList();
+      });
+
+  // ---- Relatórios ---------------------------------------------------------
+
+  /// Gastos e entradas somados por mês, de [de] até [ate] (inclusive).
+  /// [dia] marca o que é até aquele dia do mês; [pelaFatura] conta o cartão no mês da fatura.
+  /// Sem [porCategoria] volta menos linhas (os 12 meses não precisam da categoria).
+  Future<List<LinhaRelatorio>> relatorio(String familiaId, Mes de, Mes ate,
+          {int? dia, bool pelaFatura = false, bool porCategoria = true}) =>
+      _chamar(() async {
+        final r = await _db.rpc('relatorio_lancamentos', params: {
+          'p_familia': familiaId,
+          'p_de': de.isoInicio,
+          'p_ate': ate.seguinte.isoInicio,
+          'p_dia': dia,
+          'p_pela_fatura': pelaFatura,
+          'p_por_categoria': porCategoria,
+        });
+        return (r as List).map((l) => LinhaRelatorio.fromJson(Map<String, dynamic>.from(l))).toList();
+      });
+
+  /// Gastos de uma categoria no mês (pela data, ou pelo mês da fatura no cartão).
+  Future<List<Transacao>> gastosDaCategoria(String familiaId, String? categoriaId, Mes mes, {bool pelaFatura = false}) =>
+      _chamar(() async {
+        final ini = dataIso(mes.inicio), fim = dataIso(mes.fimExclusivo);
+        var q = _db.from('transacao').select().eq('familia_id', familiaId).eq('tipo', 'despesa');
+        q = categoriaId == null ? q.isFilter('categoria_id', null) : q.eq('categoria_id', categoriaId);
+        q = pelaFatura
+            ? q.or('fatura.eq.$ini,and(fatura.is.null,data.gte.$ini,data.lt.$fim)')
+            : q.gte('data', ini).lt('data', fim);
+        final r = await q.order('data', ascending: false).order('criado_em', ascending: false);
+        return r.map((j) => Transacao.fromJson(j)).toList();
       });
 
   /// Define ou remove (limite null) o limite da categoria no mês.

@@ -216,15 +216,18 @@ class LinhaLancamento extends StatelessWidget {
 
 /// ‹ novembro ›
 class SeletorMes extends StatelessWidget {
-  const SeletorMes({super.key, required this.mes, required this.onMudar});
+  const SeletorMes({super.key, required this.mes, required this.onMudar, this.ultimo});
 
   final Mes mes;
   final ValueChanged<Mes> onMudar;
 
+  /// Até que mês dá para avançar (padrão: o mês atual).
+  final Mes? ultimo;
+
   @override
   Widget build(BuildContext context) {
     final c = Cores.de(context);
-    final atual = Mes.atual();
+    final atual = ultimo ?? Mes.atual();
     return Row(mainAxisSize: MainAxisSize.min, children: [
       IconButton(
         tooltip: 'Mês anterior',

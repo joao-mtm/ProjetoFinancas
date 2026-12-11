@@ -34,13 +34,30 @@ Feito em Flutter (Dart). O banco fica em `supabase/`.
 - Toque numa conta em **Ajustes** para mudar o nome, os dias e o limite, ajustar o saldo ou arquivar. Cartão com dívida não pode ser arquivado.
 - Só no Android: aviso às 9h da véspera do vencimento, ligado em **Ajustes**.
 
+## Relatórios
+
+A aba **Relatórios** (antes Orçamento) tem três partes no topo:
+
+- **Orçamento**: os limites por categoria, como antes.
+- **Gastos**: para onde foi o dinheiro no mês, numa rosca e por categoria, e quanto cada pessoa gastou. Cada linha compara com o mês anterior. No mês que ainda não acabou, a comparação é até o mesmo dia (11/dez contra 11/nov). Tocar numa categoria mostra os últimos 6 meses dela, com a média, e os lançamentos.
+- **12 meses**: quanto entrou, saiu e sobrou em cada mês. O mês atual fica de fora da conta do que sobrou.
+
+Regras:
+
+- Transferências entre contas, pagamento de fatura e ajuste de saldo não entram em nenhum relatório.
+- Cada parcela conta no mês dela.
+- "Por pessoa" conta para quem foi o gasto; "Casa" são os gastos de todos.
+- O filtro Eu / Família vale em tudo, e cada um só soma o que pode ver no extrato.
+- O botão de opções no topo muda a contagem para **o mês em que é pago**: compras no cartão contam no mês em que a fatura vence. Também dá para olhar só alguns cartões ou contas.
+- Os relatórios precisam de internet.
+
 ## Como colocar para funcionar
 
 ### 1. Criar o banco no Supabase
 
 1. Crie uma conta em [supabase.com](https://supabase.com) e um projeto novo (plano Free).
 2. Abra **SQL Editor** e rode, um de cada vez e nesta ordem, os arquivos de `supabase/migrations/`:
-   `20261205000000_mvp.sql`, `20261206000000_bloco2.sql` e `20261210000000_cartao.sql`.
+   `20261205000000_mvp.sql`, `20261206000000_bloco2.sql`, `20261210000000_cartao.sql` e `20261211000000_relatorios.sql`.
    Quem usa a Supabase CLI pode rodar `supabase link` e depois `supabase db push`.
    Ao atualizar o app, rode só os arquivos novos, antes de instalar a versão nova.
 3. Em **Authentication → Sign In / Providers → Email**, desligue **Confirm email**. Assim a família entra sem precisar confirmar o e-mail.
@@ -77,7 +94,7 @@ A cada push nas branches `main` e `mvp`, o workflow `.github/workflows/ci.yml`:
 
 1. testa as regras de acesso do banco com PGlite (`supabase/tests`);
 2. roda `flutter analyze` e `flutter test`;
-3. roda o teste e2e: sobe um Supabase local descartável, compila o site e usa o Playwright num celular simulado (cadastro, família, lançamento em dois toques, orçamento, convite, lançamento sem internet e cartão com fatura e pagamento);
+3. roda o teste e2e: sobe um Supabase local descartável, compila o site e usa o Playwright num celular simulado (cadastro, família, lançamento em dois toques, orçamento, convite, lançamento sem internet, cartão com fatura e pagamento, e relatórios);
 4. gera a versão web e publica no GitHub Pages;
 5. gera o APK do Android e deixa para baixar na página da execução, em **Artifacts**.
 
@@ -109,7 +126,7 @@ flutter test
 
 | Pasta | O que tem |
 |---|---|
-| `lib/core` | Regras sem tela: dinheiro em centavos, mês, orçamento, fatura do cartão, filtro Eu/Família, fila offline |
+| `lib/core` | Regras sem tela: dinheiro em centavos, mês, orçamento, fatura do cartão, relatórios, filtro Eu/Família, fila offline |
 | `lib/data` | Modelos e o repositório que conversa com o Supabase |
 | `lib/estado.dart` | Estado do app: login, família escolhida e dados do mês |
 | `lib/servicos` | Lembrete diário e biometria (Android) |
