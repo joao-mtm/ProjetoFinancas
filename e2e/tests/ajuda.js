@@ -75,9 +75,9 @@ export async function tocar(page, nome, timeout = 20_000) {
  * teclas podem se perder: espera o foco, confere o que ficou escrito e tenta de novo. */
 export async function preencher(page, rotulo, valor) {
   const campo = page.getByRole('textbox', { name: new RegExp(rotulo) }).first();
-  const soDigitos = /^d+$/.test(valor);
+  const soDigitos = /^\d+$/.test(valor);
   const bate = (v) =>
-    v === valor || (soDigitos && v.replace(/D/g, '').replace(/^0+/, '') === valor.replace(/^0+/, ''));
+    v === valor || (soDigitos && v.replace(/\D/g, '').replace(/^0+/, '') === valor.replace(/^0+/, ''));
   let escrito = '';
   for (let tentativa = 0; tentativa < 4; tentativa++) {
     await campo.click();
