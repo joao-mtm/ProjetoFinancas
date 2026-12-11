@@ -70,12 +70,29 @@ export async function tocar(page, nome, timeout = 20_000) {
   throw new Error(`não achei nada para tocar com o nome ${re}`);
 }
 
-/** Preenche um campo de texto pelo rótulo. */
+/** Preenche um campo de texto pelo rótulo.
+ * No web o Flutter cria o campo de digitação um instante depois do toque e as primeiras
+ * teclas podem se perder: espera o foco, confere o que ficou escrito e tenta de novo. */
 export async function preencher(page, rotulo, valor) {
-  const campo = page.getByRole('textbox', { name: new RegExp(rotulo) });
-  await campo.first().click();
-  await page.keyboard.press('Control+A');
-  await page.keyboard.type(valor, { delay: 20 });
+  const campo = page.getByRole('textbox', { name: new RegExp(rotulo) }).first();
+  const soDigitos = /^d+$/.test(valor);
+  const bate = (v) =>
+    v === valor || (soDigitos && v.replace(/D/g, '').replace(/^0+/, '') === valor.replace(/^0+/, ''));
+  let escrito = '';
+  for (let tentativa = 0; tentativa < 4; tentativa++) {
+    await campo.click();
+    await expect
+      .poll(() => page.evaluate(() => ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)), { timeout: 5_000 })
+      .toBe(true);
+    await page.waitForTimeout(150);
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type(valor, { delay: 30 });
+    await page.waitForTimeout(150);
+    escrito = await page.evaluate(() => document.activeElement?.value ?? '');
+    if (bate(escrito)) return;
+  }
+  throw new Error(`não consegui escrever "${valor}" em ${rotulo} (ficou "${escrito}")`);
 }
 
 /** Digita um valor no teclado do lançamento: "4590" vira R$ 45,90. */
