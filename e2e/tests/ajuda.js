@@ -67,7 +67,15 @@ export async function tocar(page, nome, timeout = 20_000) {
     }
     await page.waitForTimeout(300);
   }
-  throw new Error(`não achei nada para tocar com o nome ${re}`);
+  // Mostra o que dava para tocar, para entender a falha
+  const tocaveis = await page.evaluate(() => {
+    const host = document.querySelector('flt-semantics-host');
+    if (!host) return [];
+    return [...host.querySelectorAll('[role], [aria-label]')].map(
+      (el) => `${el.getAttribute('role') ?? '-'}: ${(el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/\s+/g, ' ').slice(0, 90)}`,
+    );
+  });
+  throw new Error(`não achei nada para tocar com o nome ${re}\n--- na tela:\n${tocaveis.join('\n')}`);
 }
 
 /** Preenche um campo de texto pelo rótulo.

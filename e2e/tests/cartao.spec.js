@@ -51,7 +51,7 @@ test('cartão: compra entra na fatura e o pagamento libera o limite', async ({ p
   await foto(page, 'cartao-inicio');
 
   // ---- Fatura: compra, limite e pagamento -------------------------------
-  await tocar(page, /^Fatura do Nubank/);
+  await tocar(page, /Fatura do Nubank/);
   await verTexto(page, '1 compra');
   await verTexto(page, 'livre R$ 4.880,00');
   await foto(page, 'cartao-fatura');
