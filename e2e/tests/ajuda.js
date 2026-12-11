@@ -25,14 +25,20 @@ export async function textoDaTela(page) {
   });
 }
 
-/** Espera um texto (string ou regex) aparecer na tela. */
+/** Espera um texto (string ou regex) aparecer na tela. Se não aparecer, mostra o que estava na tela. */
 export async function verTexto(page, alvo, timeout = 20_000) {
-  await expect
-    .poll(async () => {
-      const t = await textoDaTela(page);
-      return typeof alvo === 'string' ? t.includes(alvo) : alvo.test(t);
-    }, { timeout, message: `esperava ver ${alvo}` })
-    .toBe(true);
+  const achou = (t) => (typeof alvo === 'string' ? t.includes(alvo) : alvo.test(t));
+  const fim = Date.now() + timeout;
+  let t = '';
+  while (Date.now() < fim) {
+    t = await textoDaTela(page);
+    if (achou(t)) return;
+    await page.waitForTimeout(250);
+  }
+  t = await textoDaTela(page);
+  expect(achou(t), `esperava ver ${alvo}
+--- na tela:
+${t}`).toBe(true);
 }
 
 /** Toca num botão, aba ou item pelo nome visível. */

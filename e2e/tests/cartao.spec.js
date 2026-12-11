@@ -28,8 +28,8 @@ test('cartão: compra entra na fatura e o pagamento libera o limite', async ({ p
   await verTexto(page, 'Fecha no dia 28');
   await foto(page, 'cartao-nova-conta');
   await tocar(page, /^Criar conta$/);
-  await verTexto(page, 'Conta criada');
-  await verTexto(page, 'Nubank');
+  // O aviso "Conta criada" some sozinho; a conta na lista fica
+  await verTexto(page, /Cartão de crédito · de /, 30_000);
 
   // ---- Compra de R$ 120,00 no cartão -----------------------------------
   await tocar(page, /^Início/);
