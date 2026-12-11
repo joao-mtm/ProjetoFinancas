@@ -45,7 +45,7 @@ test('relatórios: gastos do mês, categoria, 12 meses e contar pela fatura', as
   await verTexto(page, 'Últimos 6 meses');
   await verTexto(page, '1 lançamento');
   await foto(page, 'relatorios-categoria');
-  await tocar(page, /^Voltar$/);
+  await tocar(page, /^Voltar\b/); // o botão de voltar aparece como "Voltar Voltar"
   await verTexto(page, 'Por categoria');
 
   // ---- 12 meses -----------------------------------------------------------
