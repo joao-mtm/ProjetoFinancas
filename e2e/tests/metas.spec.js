@@ -36,7 +36,7 @@ test('previsão do mês e metas: criar, guardar e ver o reservado na previsão',
   await verTexto(page, 'Viagem de julho');
 
   // ---- Guardar dinheiro nela ------------------------------------------------
-  await tocar(page, /^Viagem de julho, 0%/);
+  await tocar(page, /Viagem de julho, 0%/);
   await verTexto(page, 'Ninguém guardou nada ainda');
   await tocar(page, /^Guardar$/);
   await verTexto(page, 'Guardar na meta');
