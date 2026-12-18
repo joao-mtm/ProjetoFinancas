@@ -75,7 +75,7 @@ void main() {
 
     test('ordem: o que falta por dia, as pagas no fim', () {
       final ordem = ordenarContas(contas, hoje).map((c) => c.nome).toList();
-      expect(ordem, ['Internet', 'Aluguel', 'Itaú Visa', 'Energia', 'Nubank', 'Plano de saúde']);
+      expect(ordem, ['Internet', 'Aluguel', 'Itaú Visa', 'Energia', 'Salário', 'Nubank', 'Plano de saúde']);
     });
   });
 
