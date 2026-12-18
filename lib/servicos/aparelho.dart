@@ -20,12 +20,16 @@ class PreferenciasAparelho {
   /// Aviso na véspera do vencimento das faturas do cartão
   final bool avisoFaturaLigado;
 
+  /// Aviso às 9h no dia do vencimento de cada gasto fixo que ainda não foi pago
+  final bool avisoContasLigado;
+
   const PreferenciasAparelho({
     this.lembreteLigado = false,
     this.hora = 21,
     this.minuto = 0,
     this.biometriaLigada = false,
     this.avisoFaturaLigado = false,
+    this.avisoContasLigado = false,
   });
 
   static Future<PreferenciasAparelho> ler() async {
@@ -36,6 +40,7 @@ class PreferenciasAparelho {
       minuto: p.getInt('lembrete_minuto') ?? 0,
       biometriaLigada: p.getBool('biometria_ligada') ?? false,
       avisoFaturaLigado: p.getBool('aviso_fatura_ligado') ?? false,
+      avisoContasLigado: p.getBool('aviso_contas_ligado') ?? false,
     );
   }
 
@@ -46,6 +51,7 @@ class PreferenciasAparelho {
     await p.setInt('lembrete_minuto', minuto);
     await p.setBool('biometria_ligada', biometriaLigada);
     await p.setBool('aviso_fatura_ligado', avisoFaturaLigado);
+    await p.setBool('aviso_contas_ligado', avisoContasLigado);
   }
 
   PreferenciasAparelho copiar({
@@ -54,6 +60,7 @@ class PreferenciasAparelho {
     int? minuto,
     bool? biometriaLigada,
     bool? avisoFaturaLigado,
+    bool? avisoContasLigado,
   }) =>
       PreferenciasAparelho(
         lembreteLigado: lembreteLigado ?? this.lembreteLigado,
@@ -61,6 +68,7 @@ class PreferenciasAparelho {
         minuto: minuto ?? this.minuto,
         biometriaLigada: biometriaLigada ?? this.biometriaLigada,
         avisoFaturaLigado: avisoFaturaLigado ?? this.avisoFaturaLigado,
+        avisoContasLigado: avisoContasLigado ?? this.avisoContasLigado,
       );
 }
 
@@ -171,6 +179,57 @@ class AvisoFaturas {
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         title: 'Fatura do ${f.cartao} vence amanhã',
         body: 'Fatura de ${f.mes}: faltam ${formatar(f.falta)} para pagar.',
+      );
+    }
+  }
+}
+
+/// Gasto fixo que precisa de aviso: nome, dia do vencimento e valor.
+typedef ContaParaAvisar = ({String nome, DateTime vence, int valor});
+
+/// Avisa às 9h do dia do vencimento de cada gasto fixo ainda não pago.
+/// É reagendado a cada recarga dos dados, então acompanha o que for sendo pago.
+class AvisoContas {
+  static const _primeiroId = 200;
+  static const _maximo = 40;
+
+  /// Pede a permissão. Devolve false se a pessoa negou.
+  Future<bool> ligar() async {
+    if (!ehAndroid) return false;
+    await _preparar();
+    return _pedirPermissao();
+  }
+
+  Future<void> cancelar() async {
+    if (!ehAndroid) return;
+    await _preparar();
+    for (var i = 0; i < _maximo; i++) {
+      await _plugin.cancel(id: _primeiroId + i);
+    }
+  }
+
+  Future<void> agendar(List<ContaParaAvisar> contas, String Function(int) formatar) async {
+    if (!ehAndroid) return;
+    await cancelar();
+    final agora = tz.TZDateTime.now(tz.local);
+    var id = _primeiroId;
+    for (final c in contas) {
+      if (id >= _primeiroId + _maximo) break;
+      final quando = tz.TZDateTime(tz.local, c.vence.year, c.vence.month, c.vence.day, 9);
+      if (!quando.isAfter(agora)) continue;
+      await _plugin.zonedSchedule(
+        id: id++,
+        scheduledDate: quando,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'vencimento_conta',
+            'Contas a pagar',
+            channelDescription: 'Aviso no dia do vencimento dos gastos fixos',
+          ),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        title: '${c.nome} vence hoje',
+        body: '${formatar(c.valor)}. Toque para abrir e marcar como pago.',
       );
     }
   }

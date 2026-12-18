@@ -7,6 +7,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/dinheiro.dart';
 import 'core/fatura.dart';
 import 'core/fila_offline.dart';
+import 'core/filtro.dart';
+import 'core/mes.dart';
+import 'core/previsao.dart';
 import 'data/repositorio.dart';
 import 'estado.dart';
 import 'servicos/aparelho.dart';
@@ -34,7 +37,10 @@ Future<void> main() async {
   await Supabase.initialize(url: _supabaseUrl, publishableKey: _supabaseChave);
   final estado = EstadoApp(Repositorio(Supabase.instance.client), FilaOffline(ArmazemPreferencias()));
   final preferencias = await PreferenciasAparelho.ler();
-  estado.aoRecarregar = _agendarAvisosDeFatura;
+  estado.aoRecarregar = (e) {
+    _agendarAvisosDeFatura(e);
+    _agendarAvisosDeContas(e);
+  };
   unawaited(estado.iniciar());
   runApp(AppFinancas(estado: estado, preferencias: preferencias));
 }
@@ -56,6 +62,25 @@ void _agendarAvisosDeFatura(EstadoApp estado) {
       ], formatarReais);
     } catch (e) {
       debugPrint('Aviso de fatura não agendado: $e');
+    }
+  });
+}
+
+Future<void> _filaDeAvisosDeContas = Future.value();
+
+/// Depois de cada recarga: avisa às 9h no dia de cada gasto fixo que falta pagar (só Android, se ligado).
+void _agendarAvisosDeContas(EstadoApp estado) {
+  _filaDeAvisosDeContas = _filaDeAvisosDeContas.then((_) async {
+    try {
+      if (!ehAndroid || estado.eu == null || !(await PreferenciasAparelho.ler()).avisoContasLigado) return;
+      // O mês que está na tela pode não ser o atual: só o mês atual sabe o que já foi pago
+      if (estado.mes != Mes.atual()) return;
+      await AvisoContas().agendar([
+        for (final c in estado.contasDoMes(visao: Visao.familia).where((c) => !c.pago && c.origem == OrigemConta.fixo && !c.noCartao))
+          (nome: c.nome, vence: c.data, valor: c.valor),
+      ], formatarReais);
+    } catch (e) {
+      debugPrint('Aviso de conta não agendado: $e');
     }
   });
 }

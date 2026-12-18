@@ -318,6 +318,63 @@ class Repositorio {
 
   Future<void> apagarRecorrente(String id) => _chamar(() => _db.from('recorrente').delete().eq('id', id));
 
+  // ---- Metas ----------------------------------------------------------------
+
+  /// As metas que a pessoa vê, com quanto cada uma já tem guardado.
+  Future<List<Meta>> metas(String familiaId) => _chamar(() async {
+        final r = await Future.wait([
+          _db.from('meta').select().eq('familia_id', familiaId).order('criado_em', ascending: true),
+          _db.from('meta_guardado').select(),
+        ]);
+        final guardado = {
+          for (final g in r[1]) g['meta_id'] as String: _inteiro(g['guardado_centavos']),
+        };
+        return [for (final m in r[0]) Meta.fromJson(m, guardado: guardado[m['id']] ?? 0)];
+      });
+
+  Future<List<MovimentoMeta>> movimentosDaMeta(String metaId) => _chamar(() async {
+        final r = await _db
+            .from('meta_movimento')
+            .select()
+            .eq('meta_id', metaId)
+            .order('data', ascending: false)
+            .order('criado_em', ascending: false);
+        return r.map(MovimentoMeta.fromJson).toList();
+      });
+
+  Future<void> salvarMeta({
+    String? id,
+    required String familiaId,
+    required String nome,
+    required int alvo,
+    required DateTime? prazo,
+    required String icone,
+    required bool daFamilia,
+  }) =>
+      _chamar(() async {
+        final dados = {
+          'nome': nome.trim(),
+          'valor_alvo_centavos': alvo,
+          'prazo': prazo == null ? null : dataIso(prazo),
+          'icone': icone,
+        };
+        if (id == null) {
+          await _db.from('meta').insert({...dados, 'familia_id': familiaId, 'da_familia': daFamilia});
+        } else {
+          await _db.from('meta').update(dados).eq('id', id);
+        }
+      });
+
+  Future<void> apagarMeta(String id) => _chamar(() => _db.from('meta').delete().eq('id', id));
+
+  /// [valor] positivo guarda, negativo retira.
+  Future<void> moverNaMeta(String metaId, int valor, {String? contaId}) => _chamar(() => _db.from('meta_movimento').insert({
+        'meta_id': metaId,
+        'valor_centavos': valor,
+        'conta_id': contaId,
+        'data': dataIso(DateTime.now()),
+      }));
+
   // ---- Categorias (administradores) ---------------------------------------
 
   Future<void> salvarCategoria({
@@ -430,3 +487,5 @@ class Repositorio {
         return r.length;
       });
 }
+
+int _inteiro(dynamic v) => v is int ? v : int.parse(v.toString());

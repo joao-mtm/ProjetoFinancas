@@ -13,6 +13,7 @@ import 'core/fila_offline.dart';
 import 'core/filtro.dart';
 import 'core/mes.dart';
 import 'core/orcamento.dart';
+import 'core/previsao.dart';
 import 'data/modelos.dart';
 import 'data/repositorio.dart';
 
@@ -50,6 +51,9 @@ class EstadoApp extends ChangeNotifier {
   List<Transacao> transacoes = [];
   List<LinhaOrcamento> orcamento = [];
   List<Recorrente> recorrentes = [];
+
+  /// Metas que a pessoa vê. Fica vazia se a tabela ainda não existe no banco ou sem internet.
+  List<Meta> metas = [];
 
   /// Lançamentos dos meses que ainda não chegaram (parcelas do cartão)
   List<Transacao> futuros = [];
@@ -136,6 +140,7 @@ class EstadoApp extends ChangeNotifier {
     transacoes = [];
     orcamento = [];
     recorrentes = [];
+    metas = [];
     futuros = [];
     deFaturas = [];
   }
@@ -157,6 +162,8 @@ class EstadoApp extends ChangeNotifier {
         repo.recorrentes(f),
         repo.futuros(f, Mes.atual().seguinte.inicio),
         repo.lancamentosDeFaturas(f),
+        // As metas não podem derrubar o resto: se falhar, fica o que já estava na tela
+        repo.metas(f).then<List<Meta>?>((m) => m).catchError((_) => null),
       ]);
       familia = r[0] as Familia;
       membros = r[1] as List<Membro>;
@@ -169,6 +176,7 @@ class EstadoApp extends ChangeNotifier {
       recorrentes = r[7] as List<Recorrente>;
       futuros = r[8] as List<Transacao>;
       deFaturas = r[9] as List<Transacao>;
+      metas = (r[10] as List<Meta>?) ?? metas;
       versao++;
       erro = null;
     } on ErroApp catch (e) {
@@ -215,10 +223,12 @@ class EstadoApp extends ChangeNotifier {
       .where((t) => t.tipo == TipoTransacao.receita)
       .fold(0, (s, t) => s + t.valor);
 
-  List<Conta> get contasNaVisao => eu == null
+  List<Conta> get contasNaVisao => _contasEm(visao);
+
+  List<Conta> _contasEm(Visao v) => eu == null
       ? []
       : contas
-          .where((c) => !c.arquivada && contaNaVisao(c, visao, membros: membrosPorId, meuMembroId: eu!.id))
+          .where((c) => !c.arquivada && contaNaVisao(c, v, membros: membrosPorId, meuMembroId: eu!.id))
           .toList();
 
   /// Saldo somando o que ainda está na fila.
@@ -265,6 +275,101 @@ class EstadoApp extends ChangeNotifier {
   }
 
   List<Conta> get contasParaLancarAgora => eu == null ? [] : contasParaLancar(contas, eu!);
+
+  // ---- Contas do mês, previsão e metas ------------------------------------
+
+  /// Todas as metas que a pessoa vê (o banco já esconde as pessoais dos outros).
+  List<Meta> get metasVisiveis => metas.where((m) => !m.arquivada).toList();
+
+  /// Quanto está reservado nesta visão. Casa com o saldo: em "Eu" só entram as contas pessoais,
+  /// então só vale o que é meu; em "Família", as metas da família.
+  int get reservadoEmMetas => metasVisiveis
+      .where((m) => visao == Visao.eu ? (!m.daFamilia && m.donoId == eu?.id) : m.daFamilia)
+      .fold(0, (s, m) => s + m.guardado);
+
+  /// Quanto cada gasto fixo lançado neste mês custou (inclui o que ainda está na fila).
+  Map<String, int> get _fixosLancadosNoMes {
+    final r = <String, int>{};
+    for (final t in transacoes.where((t) => t.recorrenteId != null)) {
+      r[t.recorrenteId!] = t.valor;
+    }
+    for (final i in fila.pendentes.where((i) => i.dados['recorrente_id'] != null && mes.contem(lerDataIso(i.dados['data'])))) {
+      r[i.dados['recorrente_id']] = (i.dados['valor_centavos'] as num).toInt();
+    }
+    return r;
+  }
+
+  /// Gastos fixos desta visão (contas que a pessoa enxerga), só os ativos.
+  List<Recorrente> _fixosEm(Visao v) {
+    final ids = _contasEm(v).map((c) => c.id).toSet();
+    return recorrentes.where((r) => r.ativo && ids.contains(r.contaId)).toList();
+  }
+
+  /// Gastos fixos, receitas fixas e faturas de cartão do mês atual (pagos e a pagar). Vazio em outros
+  /// meses, porque só o mês atual está carregado por inteiro. [visao] muda de quem são as contas.
+  List<ContaDoMes> contasDoMes({DateTime? hoje, Visao? visao}) {
+    final v = visao ?? this.visao;
+    final h = hoje ?? DateTime.now();
+    final atual = Mes.de(h);
+    if (eu == null || mes != atual) return [];
+    final lancados = _fixosLancadosNoMes;
+    final lista = <ContaDoMes>[];
+    for (final r in _fixosEm(v)) {
+      final pago = lancados.containsKey(r.id);
+      final receita = r.tipo == TipoTransacao.receita;
+      lista.add(ContaDoMes(
+        chave: 'r:${r.id}',
+        nome: r.descricao,
+        data: r.dataNoMes(atual.ano, atual.mes),
+        valor: pago ? lancados[r.id]! : r.valor,
+        origem: receita ? OrigemConta.receita : OrigemConta.fixo,
+        pago: pago,
+        recorrenteId: r.id,
+        contaId: r.contaId,
+        categoriaId: r.categoriaId,
+        noCartao: contasPorId[r.contaId]?.cartao == true,
+      ));
+    }
+    for (final cartao in _contasEm(v).where((c) => c.cartao && c.temFatura)) {
+      for (final f in faturasDe(cartao, hoje: h)) {
+        final venceNoMes = atual.contem(f.vence);
+        final atrasada = f.vence.isBefore(atual.inicio) && f.falta > 0;
+        if (!venceNoMes && !atrasada) continue;
+        if (f.total == 0 && f.falta == 0) continue;
+        final paga = f.total > 0 && f.falta == 0;
+        lista.add(ContaDoMes(
+          chave: 'f:${cartao.id}:${f.mes.isoInicio}',
+          nome: 'Fatura do ${cartao.nome}',
+          data: f.vence,
+          valor: paga ? f.total : f.falta,
+          origem: OrigemConta.fatura,
+          pago: paga,
+          contaId: cartao.id,
+          faturaMes: f.mes.isoInicio,
+        ));
+      }
+    }
+    return ordenarContas(lista, h);
+  }
+
+  /// Quanto os gastos fixos custam por mês (para separar o dia a dia nas médias).
+  int get fixosPorMes =>
+      _fixosEm(visao).where((r) => r.tipo == TipoTransacao.despesa).fold(0, (s, r) => s + r.valor);
+
+  /// Dinheiro livre hoje: contas da visão, sem os cartões (a dívida do cartão entra pela fatura).
+  int get saldoLivreHoje => contasNaVisao.where((c) => !c.cartao).fold(0, (s, c) => s + saldoDe(c));
+
+  /// A previsão com o que já está combinado. [mediaDia] vem dos relatórios (precisa de internet).
+  Previsao previsao({int? mediaDia, DateTime? hoje}) {
+    final h = hoje ?? DateTime.now();
+    return calcularPrevisao(
+      hoje: h,
+      saldoHoje: saldoLivreHoje,
+      contas: contasDoMes(hoje: h),
+      reservado: reservadoEmMetas,
+      mediaDia: mediaDia,
+    );
+  }
 
   // ---- Cartões e faturas -------------------------------------------------
 

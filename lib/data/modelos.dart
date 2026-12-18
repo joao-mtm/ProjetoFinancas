@@ -318,3 +318,76 @@ class Recorrente {
     return DateTime(ano, mes, dia > ultimo ? ultimo : dia);
   }
 }
+
+/// Meta (caixinha): reserva dinheiro sem tirar do saldo das contas.
+class Meta {
+  final String id;
+  final String familiaId;
+  final String nome;
+  final int alvo;
+  final DateTime? prazo;
+  final String icone;
+  final bool daFamilia;
+  final String? donoId;
+  final String? criadoPor;
+  final bool arquivada;
+
+  /// Quanto já foi guardado (soma dos movimentos).
+  final int guardado;
+
+  const Meta({
+    required this.id,
+    required this.familiaId,
+    required this.nome,
+    required this.alvo,
+    required this.prazo,
+    required this.icone,
+    required this.daFamilia,
+    required this.donoId,
+    required this.criadoPor,
+    this.arquivada = false,
+    this.guardado = 0,
+  });
+
+  factory Meta.fromJson(Map<String, dynamic> j, {int guardado = 0}) => Meta(
+        id: j['id'],
+        familiaId: j['familia_id'],
+        nome: j['nome'],
+        alvo: _int(j['valor_alvo_centavos']),
+        prazo: j['prazo'] == null ? null : lerDataIso(j['prazo']),
+        icone: j['icone'] ?? 'savings',
+        daFamilia: j['da_familia'] ?? true,
+        donoId: j['dono_id'],
+        criadoPor: j['criado_por'],
+        arquivada: j['arquivada'] ?? false,
+        guardado: guardado,
+      );
+}
+
+/// Uma vez que alguém guardou (valor positivo) ou retirou (negativo) dinheiro de uma meta.
+class MovimentoMeta {
+  final String id;
+  final String metaId;
+  final String? membroId;
+  final int valor;
+  final String? contaId;
+  final DateTime data;
+
+  const MovimentoMeta({
+    required this.id,
+    required this.metaId,
+    required this.membroId,
+    required this.valor,
+    required this.contaId,
+    required this.data,
+  });
+
+  factory MovimentoMeta.fromJson(Map<String, dynamic> j) => MovimentoMeta(
+        id: j['id'],
+        metaId: j['meta_id'],
+        membroId: j['membro_id'],
+        valor: _int(j['valor_centavos']),
+        contaId: j['conta_id'],
+        data: lerDataIso(j['data']),
+      );
+}

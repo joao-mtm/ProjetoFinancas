@@ -51,13 +51,22 @@ Regras:
 - O botão de opções no topo muda a contagem para **o mês em que é pago**: compras no cartão contam no mês em que a fatura vence. Também dá para olhar só alguns cartões ou contas.
 - Os relatórios precisam de internet.
 
+## Contas a pagar, previsão e metas
+
+No **Início**, no mês atual:
+
+- **Previsão do fim do mês**: saldo de hoje, menos os gastos fixos e as faturas que ainda faltam pagar, mais as receitas fixas que faltam entrar, menos o que está guardado em metas. Tocando, aparece a conta completa e uma segunda estimativa que desconta o gasto médio por dia dos últimos 3 meses (fora os gastos fixos). Essa média precisa de internet.
+- **A pagar**: os próximos gastos fixos e faturas. **Paguei** lança o gasto fixo do mês com um toque (toque na linha para pagar com outro valor). **Ver todas** abre as **Contas do mês**: atrasadas, hoje, próximas e já pagas. Faturas abrem a tela da fatura.
+- **Avisos no Android**: o sino das Contas do mês liga um aviso às 9h no dia do vencimento de cada gasto fixo ainda não pago. No site não há notificação.
+- **Metas**: caixinhas com nome, valor, prazo e ícone, da família (todos veem e guardam) ou só de quem criou. **Guardar** e **Retirar** reservam o dinheiro: o saldo das contas não muda, mas o valor sai do "livre" na previsão. Com prazo, o app sugere quanto guardar por mês (o que falta ÷ meses até o prazo, arredondado para cima em R$ 10). Metas precisam de internet.
+
 ## Como colocar para funcionar
 
 ### 1. Criar o banco no Supabase
 
 1. Crie uma conta em [supabase.com](https://supabase.com) e um projeto novo (plano Free).
 2. Abra **SQL Editor** e rode, um de cada vez e nesta ordem, os arquivos de `supabase/migrations/`:
-   `20261205000000_mvp.sql`, `20261206000000_bloco2.sql`, `20261210000000_cartao.sql` e `20261211000000_relatorios.sql`.
+   `20261205000000_mvp.sql`, `20261206000000_bloco2.sql`, `20261210000000_cartao.sql`, `20261211000000_relatorios.sql` e `20261212000000_metas.sql`.
    Quem usa a Supabase CLI pode rodar `supabase link` e depois `supabase db push`.
    Ao atualizar o app, rode só os arquivos novos, antes de instalar a versão nova.
 3. Em **Authentication → Sign In / Providers → Email**, desligue **Confirm email**. Assim a família entra sem precisar confirmar o e-mail.
@@ -94,7 +103,7 @@ A cada push nas branches `main` e `mvp`, o workflow `.github/workflows/ci.yml`:
 
 1. testa as regras de acesso do banco com PGlite (`supabase/tests`);
 2. roda `flutter analyze` e `flutter test`;
-3. roda o teste e2e: sobe um Supabase local descartável, compila o site e usa o Playwright num celular simulado (cadastro, família, lançamento em dois toques, orçamento, convite, lançamento sem internet, cartão com fatura e pagamento, e relatórios);
+3. roda o teste e2e: sobe um Supabase local descartável, compila o site e usa o Playwright num celular simulado (cadastro, família, lançamento em dois toques, orçamento, convite, lançamento sem internet, cartão com fatura e pagamento, relatórios, previsão e metas);
 4. gera a versão web e publica no GitHub Pages;
 5. gera o APK do Android e deixa para baixar na página da execução, em **Artifacts**.
 
@@ -126,10 +135,10 @@ flutter test
 
 | Pasta | O que tem |
 |---|---|
-| `lib/core` | Regras sem tela: dinheiro em centavos, mês, orçamento, fatura do cartão, relatórios, filtro Eu/Família, fila offline |
+| `lib/core` | Regras sem tela: dinheiro em centavos, mês, orçamento, fatura do cartão, relatórios, previsão e metas, filtro Eu/Família, fila offline |
 | `lib/data` | Modelos e o repositório que conversa com o Supabase |
 | `lib/estado.dart` | Estado do app: login, família escolhida e dados do mês |
-| `lib/servicos` | Lembrete diário e biometria (Android) |
+| `lib/servicos` | Lembrete diário, avisos de fatura e de contas, e biometria (Android) |
 | `lib/ui` | Tema "caderneta da casa", componentes e telas |
 | `supabase/migrations` | Tabelas, regras de acesso (RLS) e funções |
 | `supabase/tests` | Testes das regras de acesso |
