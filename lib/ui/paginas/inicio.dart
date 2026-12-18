@@ -111,6 +111,7 @@ class PaginaInicio extends StatelessWidget {
                 t: t,
                 categoria: estado.categoriasPorId[t.categoriaId],
                 detalhe: estado.detalheDe(t),
+                comAnexo: estado.comComprovante.contains(t.id),
                 onTap: () => abrirLancamento(context, t),
               ),
             const SizedBox(height: 120),

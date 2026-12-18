@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 import 'dart:io' show SocketException;
+import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -317,6 +318,113 @@ class Repositorio {
       });
 
   Future<void> apagarRecorrente(String id) => _chamar(() => _db.from('recorrente').delete().eq('id', id));
+
+  // ---- Importar, exportar e comprovantes ------------------------------------
+
+  /// Lançamentos entre duas datas (a data final não entra), de todas as contas que a pessoa vê.
+  /// O servidor devolve no máximo 1000 por pedido, então busca em páginas.
+  Future<List<Transacao>> lancamentosEntre(String familiaId, DateTime de, DateTime ate, {String? contaId}) =>
+      _chamar(() async {
+        final todos = <Transacao>[];
+        for (var inicio = 0;; inicio += 1000) {
+          var q = _db
+              .from('transacao')
+              .select()
+              .eq('familia_id', familiaId)
+              .gte('data', dataIso(de))
+              .lt('data', dataIso(ate));
+          if (contaId != null) q = q.or('conta_id.eq.$contaId,conta_destino_id.eq.$contaId');
+          final r = await q
+              .order('data', ascending: false)
+              .order('criado_em', ascending: false)
+              .order('id')
+              .range(inicio, inicio + 999);
+          todos.addAll(r.map((j) => Transacao.fromJson(j)));
+          if (r.length < 1000) return todos;
+        }
+      });
+
+  /// Dos códigos do banco dados, quais já foram importados nesta conta.
+  Future<Set<String>> codigosImportados(String contaId, List<String> codigos) => _chamar(() async {
+        final achados = <String>{};
+        for (var i = 0; i < codigos.length; i += 200) {
+          final r = await _db
+              .from('transacao')
+              .select('codigo_externo')
+              .eq('conta_id', contaId)
+              .inFilter('codigo_externo', codigos.sublist(i, i + 200 > codigos.length ? codigos.length : i + 200));
+          achados.addAll([for (final l in r) l['codigo_externo'] as String]);
+        }
+        return achados;
+      });
+
+  /// itens: data, valor (negativo é saída), descrição, categoria e código do banco.
+  Future<ResultadoImportacao> importar(String contaId, String arquivo, List<Map<String, dynamic>> itens) =>
+      _chamar(() async {
+        final r = Map<String, dynamic>.from(await _db.rpc('importar_lancamentos',
+            params: {'p_conta': contaId, 'p_arquivo': arquivo, 'p_itens': itens}) as Map);
+        return ResultadoImportacao(
+          importacaoId: r['importacao_id'] as String?,
+          importados: _inteiro(r['importados']),
+          repetidos: _inteiro(r['repetidos']),
+        );
+      });
+
+  /// Apaga os lançamentos de uma importação feita há menos de 24 horas. Devolve quantos.
+  Future<int> desfazerImportacao(String id) =>
+      _chamar(() async => _inteiro(await _db.rpc('desfazer_importacao', params: {'p_id': id})));
+
+  /// Fica vazia se a tabela ainda não existe no banco.
+  Future<List<CategoriaLembrada>> categoriasLembradas(String familiaId) => _chamar(() async {
+        final r = await _db.from('categoria_lembrada').select().eq('familia_id', familiaId).order('chave');
+        return r.map(CategoriaLembrada.fromJson).toList();
+      });
+
+  Future<void> lembrarCategorias(String familiaId, Map<String, String> chaveParaCategoria) => _chamar(() async {
+        if (chaveParaCategoria.isEmpty) return;
+        await _db.from('categoria_lembrada').upsert([
+          for (final e in chaveParaCategoria.entries)
+            {'familia_id': familiaId, 'chave': e.key, 'categoria_id': e.value},
+        ], onConflict: 'familia_id,chave');
+      });
+
+  Future<void> esquecerCategoria(String id) => _chamar(() => _db.from('categoria_lembrada').delete().eq('id', id));
+
+  /// Ids dos lançamentos que têm comprovante (para mostrar o clipe no extrato).
+  Future<Set<String>> lancamentosComComprovante(String familiaId) => _chamar(() async {
+        final r = await _db.from('comprovante').select('transacao_id').eq('familia_id', familiaId);
+        return {for (final l in r) l['transacao_id'] as String};
+      });
+
+  Future<List<Comprovante>> comprovantes(String transacaoId) => _chamar(() async {
+        final r = await _db.from('comprovante').select().eq('transacao_id', transacaoId).order('criado_em');
+        return r.map(Comprovante.fromJson).toList();
+      });
+
+  /// Envia a foto para o armazenamento e registra no lançamento.
+  Future<void> anexarComprovante(String familiaId, String transacaoId, Uint8List bytes, String extensao) =>
+      _chamar(() async {
+        final caminho = '$familiaId/$transacaoId/${DateTime.now().microsecondsSinceEpoch}.$extensao';
+        final tipo = extensao == 'png' ? 'image/png' : (extensao == 'webp' ? 'image/webp' : 'image/jpeg');
+        await _db.storage.from('comprovantes').uploadBinary(caminho, bytes, fileOptions: FileOptions(contentType: tipo));
+        try {
+          await _db.from('comprovante').insert({'transacao_id': transacaoId, 'familia_id': familiaId, 'caminho': caminho});
+        } catch (_) {
+          // Não deixa foto solta no armazenamento
+          await _db.storage.from('comprovantes').remove([caminho]).catchError((_) => <FileObject>[]);
+          rethrow;
+        }
+      });
+
+  /// Endereço temporário (1 hora) para ver a foto.
+  Future<String> enderecoDoComprovante(Comprovante c) =>
+      _chamar(() => _db.storage.from('comprovantes').createSignedUrl(c.caminho, 3600));
+
+  Future<void> apagarComprovante(Comprovante c) => _chamar(() async {
+        // Primeiro o arquivo (enquanto a linha ainda libera o acesso), depois a linha
+        await _db.storage.from('comprovantes').remove([c.caminho]).catchError((_) => <FileObject>[]);
+        await _db.from('comprovante').delete().eq('id', c.id);
+      });
 
   // ---- Metas ----------------------------------------------------------------
 

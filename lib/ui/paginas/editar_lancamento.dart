@@ -8,6 +8,7 @@ import '../../data/repositorio.dart';
 import '../componentes.dart';
 import '../escopo.dart';
 import '../tema.dart';
+import 'comprovantes.dart';
 
 Future<void> abrirLancamento(BuildContext context, Transacao t) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PaginaEditarLancamento(t: t)));
@@ -270,6 +271,7 @@ class _PaginaEditarLancamentoState extends State<PaginaEditarLancamento> {
           const SizedBox(height: 24),
           FilledButton(onPressed: _salvando ? null : _salvar, child: const Text('Salvar')),
         ],
+        if (!simples) SecaoComprovantes(t: t, podeMexer: pode),
       ]),
     );
   }

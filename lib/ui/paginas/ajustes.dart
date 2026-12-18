@@ -9,6 +9,7 @@ import '../componentes.dart';
 import '../escopo.dart';
 import '../tema.dart';
 import 'categorias.dart';
+import 'dados.dart';
 import 'editar_conta.dart';
 import 'gastos_fixos.dart';
 
@@ -158,6 +159,31 @@ class _PaginaAjustesState extends State<PaginaAjustes> {
           subtitle: Text(eu.admin ? 'Criar, mudar nome, ícone e cor' : 'Ver as categorias da família'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => abrirCategorias(context),
+        ),
+        const TituloSecao('Dados'),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+          leading: Icon(Icons.file_upload_outlined, color: c.caneta),
+          title: const Text('Importar extrato'),
+          subtitle: const Text('Do banco ou da fatura do cartão (OFX ou CSV)'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => abrirImportar(context),
+        ),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+          leading: Icon(Icons.file_download_outlined, color: c.caneta),
+          title: const Text('Exportar lançamentos'),
+          subtitle: const Text('Planilha CSV do mês, do ano ou de tudo'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => abrirExportar(context),
+        ),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+          leading: Icon(Icons.auto_awesome_outlined, color: c.caneta),
+          title: const Text('Categorias lembradas'),
+          subtitle: Text('${estado.lembradas.length} estabelecimentos'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => abrirCategoriasLembradas(context),
         ),
         if (ehAndroid) ...[
           const TituloSecao('Neste celular'),

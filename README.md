@@ -51,6 +51,15 @@ Regras:
 - O botão de opções no topo muda a contagem para **o mês em que é pago**: compras no cartão contam no mês em que a fatura vence. Também dá para olhar só alguns cartões ou contas.
 - Os relatórios precisam de internet.
 
+## Importar e exportar
+
+Em **Ajustes › Dados**:
+
+- **Exportar lançamentos**: planilha CSV do mês, do ano ou de tudo, só com as contas que a pessoa vê (Eu ou Família). Separador `;`, vírgula nos decimais e UTF-8 com marca no começo, para abrir direto no Excel brasileiro. Precisa de internet.
+- **Importar extrato** (OFX ou CSV, até 5 MB, conta corrente ou fatura de cartão): o arquivo é lido no aparelho e nada é gravado antes da revisão. Em CSV o app tenta adivinhar as colunas e a pessoa confere. Na revisão, o que parece já lançado (mesma conta, valor e direção, data até 2 dias de diferença) e o que já foi importado antes (código `FITID` do OFX) vem desmarcado; pagamento de fatura também. Só entra o que tiver categoria. Logo depois de importar, a tela de resultado tem **Desfazer importação**, que apaga só aqueles lançamentos (vale por 24 horas, mas só enquanto essa tela está aberta).
+- **Categorias lembradas**: ao escolher uma categoria na revisão, o app guarda "estabelecimento → categoria" para a família e já sugere na próxima importação.
+- **Comprovantes**: até 3 fotos por lançamento (tela de editar), no armazenamento privado `comprovantes` do Supabase. Apagar o lançamento não apaga o arquivo da foto.
+
 ## Contas a pagar, previsão e metas
 
 No **Início**, no mês atual:
@@ -66,7 +75,7 @@ No **Início**, no mês atual:
 
 1. Crie uma conta em [supabase.com](https://supabase.com) e um projeto novo (plano Free).
 2. Abra **SQL Editor** e rode, um de cada vez e nesta ordem, os arquivos de `supabase/migrations/`:
-   `20261205000000_mvp.sql`, `20261206000000_bloco2.sql`, `20261210000000_cartao.sql`, `20261211000000_relatorios.sql` e `20261212000000_metas.sql`.
+   `20261205000000_mvp.sql`, `20261206000000_bloco2.sql`, `20261210000000_cartao.sql`, `20261211000000_relatorios.sql`, `20261212000000_metas.sql` e `20261213000000_importar_exportar.sql`.
    Quem usa a Supabase CLI pode rodar `supabase link` e depois `supabase db push`.
    Ao atualizar o app, rode só os arquivos novos, antes de instalar a versão nova.
 3. Em **Authentication → Sign In / Providers → Email**, desligue **Confirm email**. Assim a família entra sem precisar confirmar o e-mail.
@@ -103,7 +112,7 @@ A cada push nas branches `main` e `mvp`, o workflow `.github/workflows/ci.yml`:
 
 1. testa as regras de acesso do banco com PGlite (`supabase/tests`);
 2. roda `flutter analyze` e `flutter test`;
-3. roda o teste e2e: sobe um Supabase local descartável, compila o site e usa o Playwright num celular simulado (cadastro, família, lançamento em dois toques, orçamento, convite, lançamento sem internet, cartão com fatura e pagamento, relatórios, previsão e metas);
+3. roda o teste e2e: sobe um Supabase local descartável, compila o site e usa o Playwright num celular simulado (cadastro, família, lançamento em dois toques, orçamento, convite, lançamento sem internet, cartão com fatura e pagamento, relatórios, previsão, metas e importação de extrato);
 4. gera a versão web e publica no GitHub Pages;
 5. gera o APK do Android e deixa para baixar na página da execução, em **Artifacts**.
 
@@ -135,7 +144,7 @@ flutter test
 
 | Pasta | O que tem |
 |---|---|
-| `lib/core` | Regras sem tela: dinheiro em centavos, mês, orçamento, fatura do cartão, relatórios, previsão e metas, filtro Eu/Família, fila offline |
+| `lib/core` | Regras sem tela: dinheiro em centavos, mês, orçamento, fatura do cartão, relatórios, previsão, metas, leitura de extratos (OFX/CSV), importação e exportação, filtro Eu/Família, fila offline |
 | `lib/data` | Modelos e o repositório que conversa com o Supabase |
 | `lib/estado.dart` | Estado do app: login, família escolhida e dados do mês |
 | `lib/servicos` | Lembrete diário, avisos de fatura e de contas, e biometria (Android) |

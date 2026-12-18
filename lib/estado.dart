@@ -55,6 +55,12 @@ class EstadoApp extends ChangeNotifier {
   /// Metas que a pessoa vê. Fica vazia se a tabela ainda não existe no banco ou sem internet.
   List<Meta> metas = [];
 
+  /// Lançamentos com foto de comprovante (para o clipe no extrato). Vazio se a tabela não existe ainda.
+  Set<String> comComprovante = {};
+
+  /// Estabelecimento → categoria que o app aprendeu nas importações.
+  List<CategoriaLembrada> lembradas = [];
+
   /// Lançamentos dos meses que ainda não chegaram (parcelas do cartão)
   List<Transacao> futuros = [];
 
@@ -141,6 +147,8 @@ class EstadoApp extends ChangeNotifier {
     orcamento = [];
     recorrentes = [];
     metas = [];
+    comComprovante = {};
+    lembradas = [];
     futuros = [];
     deFaturas = [];
   }
@@ -164,6 +172,8 @@ class EstadoApp extends ChangeNotifier {
         repo.lancamentosDeFaturas(f),
         // As metas não podem derrubar o resto: se falhar, fica o que já estava na tela
         repo.metas(f).then<List<Meta>?>((m) => m).catchError((_) => null),
+        repo.lancamentosComComprovante(f).then<Set<String>?>((m) => m).catchError((_) => null),
+        repo.categoriasLembradas(f).then<List<CategoriaLembrada>?>((m) => m).catchError((_) => null),
       ]);
       familia = r[0] as Familia;
       membros = r[1] as List<Membro>;
@@ -177,6 +187,8 @@ class EstadoApp extends ChangeNotifier {
       futuros = r[8] as List<Transacao>;
       deFaturas = r[9] as List<Transacao>;
       metas = (r[10] as List<Meta>?) ?? metas;
+      comComprovante = (r[11] as Set<String>?) ?? comComprovante;
+      lembradas = (r[12] as List<CategoriaLembrada>?) ?? lembradas;
       versao++;
       erro = null;
     } on ErroApp catch (e) {

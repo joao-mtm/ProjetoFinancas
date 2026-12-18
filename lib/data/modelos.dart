@@ -391,3 +391,36 @@ class MovimentoMeta {
         data: lerDataIso(j['data']),
       );
 }
+
+/// "Estabelecimento → categoria" que o app aprendeu nas importações.
+class CategoriaLembrada {
+  final String id;
+  final String chave;
+  final String categoriaId;
+
+  const CategoriaLembrada({required this.id, required this.chave, required this.categoriaId});
+
+  factory CategoriaLembrada.fromJson(Map<String, dynamic> j) =>
+      CategoriaLembrada(id: j['id'], chave: j['chave'], categoriaId: j['categoria_id']);
+}
+
+/// Foto de comprovante de um lançamento (o arquivo fica no armazenamento privado).
+class Comprovante {
+  final String id;
+  final String transacaoId;
+  final String caminho;
+
+  const Comprovante({required this.id, required this.transacaoId, required this.caminho});
+
+  factory Comprovante.fromJson(Map<String, dynamic> j) =>
+      Comprovante(id: j['id'], transacaoId: j['transacao_id'], caminho: j['caminho']);
+}
+
+/// O que o banco devolve depois de uma importação.
+class ResultadoImportacao {
+  final String? importacaoId;
+  final int importados;
+  final int repetidos;
+
+  const ResultadoImportacao({required this.importacaoId, required this.importados, required this.repetidos});
+}

@@ -233,6 +233,7 @@ class _PaginaLancamentosState extends State<PaginaLancamentos> {
                 t: t,
                 categoria: estado.categoriasPorId[t.categoriaId],
                 detalhe: estado.detalheDe(t),
+                comAnexo: estado.comComprovante.contains(t.id),
                 onTap: () => abrirLancamento(context, t),
               ),
           ],

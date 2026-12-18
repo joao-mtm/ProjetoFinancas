@@ -166,12 +166,16 @@ class LinhaLancamento extends StatelessWidget {
     required this.categoria,
     required this.detalhe,
     this.onTap,
+    this.comAnexo = false,
   });
 
   final Transacao t;
   final Categoria? categoria;
   final String detalhe;
   final VoidCallback? onTap;
+
+  /// Tem foto de comprovante
+  final bool comAnexo;
 
   @override
   Widget build(BuildContext context) {
@@ -202,6 +206,11 @@ class LinhaLancamento extends StatelessWidget {
             ]),
           ),
           const SizedBox(width: 12),
+          if (comAnexo)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Tooltip(message: 'Tem comprovante', child: Icon(Icons.attach_file, size: 16, color: c.lapis)),
+            ),
           if (t.pendente)
             Padding(
               padding: const EdgeInsets.only(right: 6),
